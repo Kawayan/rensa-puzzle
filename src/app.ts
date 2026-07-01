@@ -49,6 +49,8 @@ import {
   bgmSelectEl,
   bgmVolumeEl,
   bgmVolumeValueEl,
+  seVolumeEl,
+  seVolumeValueEl,
   patternToggleEl,
   playtimeEl,
 } from "./dom.js";
@@ -63,7 +65,13 @@ import {
   pointerToCell,
 } from "./geometry.js";
 import { initRng, randomColor } from "./rng.js";
-import { playMatchSound, playVanishSound, playGameOverSound } from "./sound.js";
+import {
+  playMatchSound,
+  playVanishSound,
+  playGameOverSound,
+  getSeVolumeStep,
+  setSeVolumeStep,
+} from "./sound.js";
 import { saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
 import { populateBgmSelect, playBgm, stopBgm, getVolumeStep, setVolumeStep } from "./bgm.js";
@@ -665,13 +673,26 @@ bgmSelectEl.addEventListener("change", () => {
   playBgm(bgmSelectEl.value);
 });
 
-// 音量スライダーを記憶値で初期化し、操作に応じて即反映する
+// BGM 音量スライダーを記憶値で初期化し、操作に応じて即反映する
 bgmVolumeEl.value = String(getVolumeStep());
 bgmVolumeValueEl.textContent = String(getVolumeStep());
 bgmVolumeEl.addEventListener("input", () => {
   const step = Number(bgmVolumeEl.value);
   setVolumeStep(step);
   bgmVolumeValueEl.textContent = String(step);
+});
+
+// 効果音の音量スライダー。値表示は input で即時更新し、
+// スライダーを離した change で現在音量の見本(マッチ音)を鳴らす。
+seVolumeEl.value = String(getSeVolumeStep());
+seVolumeValueEl.textContent = String(getSeVolumeStep());
+seVolumeEl.addEventListener("input", () => {
+  const step = Number(seVolumeEl.value);
+  setSeVolumeStep(step);
+  seVolumeValueEl.textContent = String(step);
+});
+seVolumeEl.addEventListener("change", () => {
+  playMatchSound(0); // 設定した音量の確認用サンプル
 });
 
 // パネル模様の表示切替。既定はON。OFF時のみ body に no-patterns を付けて隠す。

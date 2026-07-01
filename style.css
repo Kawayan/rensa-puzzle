@@ -573,7 +573,8 @@ body.no-patterns .preview-cell::before {
   margin: 0 0 14px;
 }
 
-.start-volume {
+.start-volume,
+.start-se {
   display: flex;
   align-items: center;
   justify-content: center;
@@ -582,6 +583,7 @@ body.no-patterns .preview-cell::before {
 }
 
 .start-volume label,
+.start-se label,
 .start-pattern label {
   font-size: 0.7rem;
   font-weight: 800;
@@ -609,18 +611,21 @@ body.no-patterns .preview-cell::before {
   outline-offset: 2px;
 }
 
-#bgm-volume {
+#bgm-volume,
+#se-volume {
   cursor: pointer;
   accent-color: var(--primary);
   width: 130px;
 }
 
-#bgm-volume:focus-visible {
+#bgm-volume:focus-visible,
+#se-volume:focus-visible {
   outline: 2px solid var(--primary);
   outline-offset: 2px;
 }
 
-#bgm-volume-value {
+#bgm-volume-value,
+#se-volume-value {
   font-size: 0.9rem;
   font-weight: 700;
   color: var(--text);

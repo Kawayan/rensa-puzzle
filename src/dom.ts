@@ -22,5 +22,7 @@ export const startBtn = document.getElementById("startBtn") as HTMLButtonElement
 export const bgmSelectEl = document.getElementById("bgm-select") as HTMLSelectElement;
 export const bgmVolumeEl = document.getElementById("bgm-volume") as HTMLInputElement;
 export const bgmVolumeValueEl = document.getElementById("bgm-volume-value") as HTMLSpanElement;
+export const seVolumeEl = document.getElementById("se-volume") as HTMLInputElement;
+export const seVolumeValueEl = document.getElementById("se-volume-value") as HTMLSpanElement;
 export const patternToggleEl = document.getElementById("pattern-toggle") as HTMLInputElement;
 export const playtimeEl = document.getElementById("playtime") as HTMLDivElement;
