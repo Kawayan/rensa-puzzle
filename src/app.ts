@@ -49,6 +49,7 @@ import {
   bgmSelectEl,
   bgmVolumeEl,
   bgmVolumeValueEl,
+  patternToggleEl,
   playtimeEl,
 } from "./dom.js";
 import {
@@ -671,6 +672,23 @@ bgmVolumeEl.addEventListener("input", () => {
   const step = Number(bgmVolumeEl.value);
   setVolumeStep(step);
   bgmVolumeValueEl.textContent = String(step);
+});
+
+// パネル模様の表示切替。既定はON。OFF時のみ body に no-patterns を付けて隠す。
+const PATTERN_KEY = "puzzle-patterns"; // "on" | "off"
+function applyPatterns(on: boolean): void {
+  patternToggleEl.checked = on;
+  document.body.classList.toggle("no-patterns", !on);
+}
+applyPatterns(localStorage.getItem(PATTERN_KEY) !== "off");
+patternToggleEl.addEventListener("change", () => {
+  const on = patternToggleEl.checked;
+  document.body.classList.toggle("no-patterns", !on);
+  try {
+    localStorage.setItem(PATTERN_KEY, on ? "on" : "off");
+  } catch {
+    /* storage unavailable */
+  }
 });
 
 startBtn.addEventListener("click", startGame);

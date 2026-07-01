@@ -399,6 +399,7 @@ main {
 }
 
 .preview-cell {
+  position: relative; /* ::before(模様)の絶対配置基準 */
   flex: 0 0 auto;
   width: var(--cell);
   height: calc(var(--cell) * 0.5);
@@ -431,11 +432,52 @@ main {
   will-change: transform, opacity;
 }
 
-.panel.color-red, .preview-cell.color-red { background: var(--c-red); }
-.panel.color-blue, .preview-cell.color-blue { background: var(--c-blue); }
-.panel.color-green, .preview-cell.color-green { background: var(--c-green); }
-.panel.color-yellow, .preview-cell.color-yellow { background: var(--c-yellow); }
-.panel.color-purple, .preview-cell.color-purple { background: var(--c-purple); }
+/* 各色: 背景色 + 色ごとの模様(--pat)。控えめな透明度で5色を差別化する。 */
+.panel.color-red, .preview-cell.color-red {
+  background: var(--c-red);
+  /* 斜めストライプ */
+  --pat: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.16) 0 5px, transparent 5px 11px);
+}
+.panel.color-blue, .preview-cell.color-blue {
+  background: var(--c-blue);
+  /* ドット */
+  --pat: radial-gradient(rgba(255, 255, 255, 0.22) 22%, transparent 24%);
+  --pat-size: 14px 14px;
+}
+.panel.color-green, .preview-cell.color-green {
+  background: var(--c-green);
+  /* 横線 */
+  --pat: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 4px, transparent 4px 10px);
+}
+.panel.color-yellow, .preview-cell.color-yellow {
+  background: var(--c-yellow);
+  /* 縦線 */
+  --pat: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 4px, transparent 4px 10px);
+}
+.panel.color-purple, .preview-cell.color-purple {
+  background: var(--c-purple);
+  /* クロスハッチ */
+  --pat: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 8px),
+    repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 8px);
+}
+
+/* 模様オーバーレイ。パネル背景(フェード中はJSが上書き)とは独立に描かれるため、
+   フェード・落下・選択・ドラッグ表示のいずれにも干渉しない。 */
+.panel::before, .preview-cell::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image: var(--pat);
+  background-size: var(--pat-size, auto);
+}
+
+/* 模様OFF時のみ隠す(既定は表示。JS未実行でも模様が出る=退行に強い) */
+body.no-patterns .panel::before,
+body.no-patterns .preview-cell::before {
+  display: none;
+}
 
 /* selected / dragging */
 .panel.selected {
@@ -536,14 +578,35 @@ main {
   align-items: center;
   justify-content: center;
   gap: 8px;
-  margin: 0 0 26px;
+  margin: 0 0 14px;
 }
 
-.start-volume label {
+.start-volume label,
+.start-pattern label {
   font-size: 0.7rem;
   font-weight: 800;
   letter-spacing: 0.08em;
   color: var(--text-muted);
+}
+
+.start-pattern {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0 0 26px;
+}
+
+#pattern-toggle {
+  cursor: pointer;
+  accent-color: var(--primary);
+  width: 18px;
+  height: 18px;
+}
+
+#pattern-toggle:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
 }
 
 #bgm-volume {
