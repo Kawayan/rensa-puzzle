@@ -22,7 +22,6 @@ import {
   DRAG_SCALE,
   TIME_BAR_MID_RATIO,
   TIME_BAR_LOW_RATIO,
-  FADE_PASTEL_PCT,
   TICK_MAX_DT_MS,
   BOARD_INIT_GUARD,
 } from "./constants.js";
@@ -90,6 +89,9 @@ const previewEls: HTMLDivElement[] = []; // プレビュー行のセル(列順)
 let selectedId: number | null = null;
 let isDragging = false;
 let dragCell = -1;          // ドラッグ中の保持パネルの論理セル
+// ドラッグ中の盤面 rect キャッシュ。getBoundingClientRect は強制レイアウトを起こすため
+// pointerdown で1回だけ取得し、resize/scroll で破棄する(盤面はドラッグ中に動かない)。
+let dragRect: DOMRect | null = null;
 let isFalling = false;      // 落下アニメ中フラグ
 let timeLeftMs = TIME_LIMIT_MS; // 残り時間
 let lastFrameTime = 0;          // 直前フレームの時刻(delta計算用)
@@ -133,7 +135,7 @@ function currentFadeMs(): number {
 
 // ---- 盤面生成 ----
 function makePanel(color: Color): Panel {
-  return { id: nextId++, color, fadingSince: null };
+  return { id: nextId++, color, fadingSince: null, fadePct: -1 };
 }
 
 // 同色の連結成分を全列挙 (4近傍)
@@ -251,7 +253,7 @@ function onPointerDown(e: PointerEvent): void {
   // 落下アニメ中(isFalling)でも掴めるようにする。board[] は重力処理後に確定済みで
   // 視覚位置だけがアニメ中なので、論理的には掴んで問題ない。
   if (gameOver) return;
-  const rect = boardEl.getBoundingClientRect();
+  const rect = (dragRect = boardEl.getBoundingClientRect());
   const { row, col } = pointerToCell(e.clientX, e.clientY, rect);
   const cell = idx(row, col);
   const panel = board[cell];
@@ -280,8 +282,8 @@ function onPointerMove(e: PointerEvent): void {
   const held = board[dragCell];
   if (!held || held.id !== selectedId) return;
 
-  // rect はこのイベントで1回だけ取得し、追従と当たり判定の両方で使い回す
-  const rect = boardEl.getBoundingClientRect();
+  // rect は pointerdown で取得したキャッシュを使い回す(resize/scroll時のみ再取得)
+  const rect = dragRect ?? (dragRect = boardEl.getBoundingClientRect());
   const heldEl = panelEls.get(selectedId)!;
   followPointer(heldEl, e.clientX, e.clientY, rect);
 
@@ -305,6 +307,7 @@ function onPointerMove(e: PointerEvent): void {
 function onPointerUp(e: PointerEvent): void {
   if (!isDragging) return;
   isDragging = false;
+  dragRect = null;
   document.body.style.cursor = "";
   if (selectedId !== null) {
     const el = panelEls.get(selectedId);
@@ -335,6 +338,18 @@ function followPointer(
   el.style.transform = `translate(${x}px, ${y}px) scale(${DRAG_SCALE})`;
 }
 
+// パネルをフェード開始(または連鎖巻き込みでタイマーリセット)状態にする。
+// グラデーション本体は CSS(.panel.fading)が持ち、JS は進行率 --fade-pct のみ更新する。
+function startFading(p: Panel, now: number): void {
+  p.fadingSince = now;
+  p.fadePct = -1;
+  const el = panelEls.get(p.id);
+  if (el) {
+    el.classList.add("fading");
+    el.style.setProperty("--fade-pct", "0%");
+  }
+}
+
 // ---- 消去判定 (仕様3・5) ----
 function resolveMatches(): void {
   const now = performance.now();
@@ -349,11 +364,11 @@ function resolveMatches(): void {
       // すべて巻き込んで消失させ、タイマーをリセットする。
       // 新しくフェードに加わった分だけ時間を回復する。
       newlyFading += panels.filter((p) => p.fadingSince === null).length;
-      for (const p of panels) p.fadingSince = now;
+      for (const p of panels) startFading(p, now);
     } else if (!hasFading && comp.length >= MIN_MATCH) {
       // 新しく5個以上つながった塊 → フェード開始
       newlyFading += comp.length;
-      for (const p of panels) p.fadingSince = now;
+      for (const p of panels) startFading(p, now);
     }
     // それ以外(全員フェード中で新規なし / 5未満で消えかけ無し)は変更しない
   }
@@ -551,15 +566,18 @@ function tick(): void {
     const p = board[i];
     if (!p || p.fadingSince === null) continue;
     const elapsed = now - p.fadingSince;
-    const el = panelEls.get(p.id);
     if (elapsed >= fadeMs) {
       expired.push(i);
-    } else if (el) {
-      // 上から徐々に色が抜けていき、残った色が下端まで減ると消失する
-      const prog = Math.min(elapsed / fadeMs, 1);
-      const pct = (prog * 100).toFixed(1);
-      const light = `color-mix(in srgb, var(--c-${p.color}) ${FADE_PASTEL_PCT}%, white)`;
-      el.style.background = `linear-gradient(to bottom, ${light} ${pct}%, var(--c-${p.color}) ${pct}%)`;
+    } else {
+      // 上から徐々に色が抜けていき、残った色が下端まで減ると消失する。
+      // グラデーションは CSS(.panel.fading)側にあり、ここでは進行率だけを
+      // 1%刻みで更新する(同値ならDOM書き込みをスキップ)。
+      const pct = Math.min(Math.floor((elapsed / fadeMs) * 100), 100);
+      if (pct !== p.fadePct) {
+        p.fadePct = pct;
+        const el = panelEls.get(p.id);
+        if (el) el.style.setProperty("--fade-pct", `${pct}%`);
+      }
     }
   }
 
@@ -662,8 +680,13 @@ resetBtn.addEventListener("click", showStartScreen);
 restartBtn.addEventListener("click", showStartScreen);
 window.addEventListener("resize", () => {
   invalidateMetrics(); // ボード幅が変わるので寸法キャッシュを破棄
+  dragRect = null;     // 盤面位置も変わりうるので rect キャッシュを破棄
   if (!isDragging) syncAllPositions();
 });
+// スクロールで盤面の画面上の位置が変わるため rect キャッシュを破棄する
+window.addEventListener("scroll", () => {
+  dragRect = null;
+}, { passive: true });
 
 // スタート画面の BGM コンボボックスを構築
 void populateBgmSelect(bgmSelectEl);

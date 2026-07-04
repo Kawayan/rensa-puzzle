@@ -434,31 +434,48 @@ main {
 
 /* 各色: 背景色 + 色ごとの模様(--pat)。控えめな透明度で5色を差別化する。 */
 .panel.color-red, .preview-cell.color-red {
+  --panel-c: var(--c-red);
   background: var(--c-red);
   /* 斜めストライプ */
   --pat: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.16) 0 5px, transparent 5px 11px);
 }
 .panel.color-blue, .preview-cell.color-blue {
+  --panel-c: var(--c-blue);
   background: var(--c-blue);
   /* ドット */
   --pat: radial-gradient(rgba(255, 255, 255, 0.22) 22%, transparent 24%);
   --pat-size: 14px 14px;
 }
 .panel.color-green, .preview-cell.color-green {
+  --panel-c: var(--c-green);
   background: var(--c-green);
   /* 横線 */
   --pat: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.12) 0 4px, transparent 4px 10px);
 }
 .panel.color-yellow, .preview-cell.color-yellow {
+  --panel-c: var(--c-yellow);
   background: var(--c-yellow);
   /* 縦線 */
   --pat: repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.12) 0 4px, transparent 4px 10px);
 }
 .panel.color-purple, .preview-cell.color-purple {
+  --panel-c: var(--c-purple);
   background: var(--c-purple);
   /* クロスハッチ */
   --pat: repeating-linear-gradient(45deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 8px),
     repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.14) 0 3px, transparent 3px 8px);
+}
+
+/* フェード中パネル。上から --fade-pct(JSが毎フレームではなく1%刻みで更新)まで
+   パステル色になり、残った濃い色が下端まで減ると消失する。
+   グラデーション定義をCSSに置くことで、JS側の毎フレーム文字列生成と
+   style.background 書き込みをカスタムプロパティ1個の更新に置き換えている。 */
+.panel.fading {
+  background: linear-gradient(
+    to bottom,
+    color-mix(in srgb, var(--panel-c) 25%, white) var(--fade-pct, 0%),
+    var(--panel-c) var(--fade-pct, 0%)
+  );
 }
 
 /* 模様オーバーレイ。パネル背景(フェード中はJSが上書き)とは独立に描かれるため、
