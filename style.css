@@ -133,16 +133,37 @@ button { cursor: pointer; }
 }
 
 .score-card {
-  padding: 18px 14px 15px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   border-top: 2px solid var(--accent);
   background: radial-gradient(ellipse at 0 0, #baff791c, transparent 85%);
 }
 
-.score-card #score {
+.score-card .stat-wrapper { padding: 15px 14px; }
+.score-card .stat-wrapper + .stat-wrapper { border-left: 1px solid var(--line); }
+
+.score-card :is(#score, #high-score) {
   margin-block: 5px 0;
   overflow-wrap: anywhere;
-  font-size: clamp(2.4rem, 5vw, 3.35rem);
-  letter-spacing: -.055em;
+  font-size: 2rem;
+  letter-spacing: -.045em;
+}
+
+#high-score { color: var(--accent); }
+
+.new-record {
+  width: max-content;
+  min-height: 16px;
+  margin-top: 4px;
+  padding: 2px 5px;
+  border-radius: 4px;
+  font: 800 .625rem/12px var(--numeric);
+  letter-spacing: .08em;
+}
+
+.new-record:not(:empty) {
+  background: var(--accent);
+  color: #142014;
 }
 
 .stats-grid {
@@ -607,7 +628,7 @@ dialog::backdrop { background: #080e13c7; backdrop-filter: blur(5px); }
 @media (max-width: 720px) {
   :root {
     --gap: 3px;
-    --cell: clamp(20px, min(calc((100vw - 79px) / 8), calc((100svh - 220px) / 8)), 64px);
+    --cell: clamp(20px, min(calc((100vw - 79px) / 8), calc((100svh - 280px) / 8)), 64px);
   }
 
   #game-shell { width: min(calc(100% - 24px), var(--stage-width)); }
@@ -622,10 +643,11 @@ dialog::backdrop { background: #080e13c7; backdrop-filter: blur(5px); }
   }
 
   .dashboard { display: contents; }
-  #controls { display: grid; grid-template-columns: minmax(66px, 1.25fr) minmax(0, 4fr); border-radius: 10px; }
-  .stat-wrapper, .score-card { padding: 6px; text-align: center; }
-  .score-card #score { font-size: clamp(.88rem, 3.8vw, 1.22rem); margin-top: 3px; white-space: nowrap; }
-  .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); border: 0; border-left: 1px solid var(--line); }
+  #controls { border-radius: 10px; }
+  .stat-wrapper, .score-card .stat-wrapper { padding: 6px; text-align: center; }
+  .score-card :is(#score, #high-score) { font-size: 1.22rem; margin-top: 3px; }
+  .new-record { margin-inline: auto; }
+  .stats-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   .stats-grid .stat-wrapper > div:nth-child(2) { font-size: 1rem; margin-top: 4px; }
   .stat-label { font-size: .57rem; letter-spacing: .06em; }
   .timer { padding: 4px 8px 7px; margin-bottom: 7px; }

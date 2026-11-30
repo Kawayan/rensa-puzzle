@@ -3,6 +3,8 @@
 
 export const boardEl = document.getElementById("board") as HTMLDivElement;
 export const scoreEl = document.getElementById("score") as HTMLDivElement;
+export const highScoreEl = document.getElementById("high-score") as HTMLDivElement;
+export const newRecordEl = document.getElementById("new-record") as HTMLDivElement;
 export const chainEl = document.getElementById("chain") as HTMLDivElement;
 export const maxchainEl = document.getElementById("maxchain") as HTMLDivElement;
 export const levelEl = document.getElementById("level") as HTMLDivElement;

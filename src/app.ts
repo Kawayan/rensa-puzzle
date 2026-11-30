@@ -29,6 +29,8 @@ import type { Color, Panel } from "./constants.js";
 import {
   boardEl,
   scoreEl,
+  highScoreEl,
+  newRecordEl,
   chainEl,
   maxchainEl,
   levelEl,
@@ -81,7 +83,7 @@ import {
   getSeVolumeStep,
   setSeVolumeStep,
 } from "./sound.js";
-import { saveBest10 } from "./storage.js";
+import { loadBest10, saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
 import { populateBgmSelect, playBgm, stopBgm, getVolumeStep, setVolumeStep } from "./bgm.js";
 import { resetEffects, showPanelClear, showTimeGain } from "./effects.js";
@@ -91,6 +93,7 @@ let board: (Panel | null)[] = new Array(CELL_COUNT).fill(null);
 const panelEls = new Map<number, HTMLDivElement>();
 let nextId = 1;
 let score = 0;
+let highScore = 0;
 let chain = 0;
 let maxChain = 0; // セッション中の最大チェイン数
 
@@ -541,6 +544,11 @@ function updateTimeBar(): void {
   }
 }
 
+function showHighScore(value: number): void {
+  highScore = value;
+  highScoreEl.textContent = String(value);
+}
+
 // ---- ゲームオーバー ----
 function renderScoreRanking(entries: ScoreEntry[], current: ScoreEntry): void {
   scoreListEl.innerHTML = "";
@@ -656,6 +664,10 @@ function tick(): void {
     }
     score += expired.length * chain;
     scoreEl.textContent = String(score);
+    if (score > highScore) {
+      showHighScore(score);
+      if (!newRecordEl.textContent) newRecordEl.textContent = "NEW RECORD";
+    }
     chainEl.textContent = String(chain);
     if (chain > maxChain) {
       maxChain = chain;
@@ -683,6 +695,8 @@ function reset(): void {
   chain = 0;
   maxChain = 0;
   scoreEl.textContent = "0";
+  showHighScore(loadBest10().reduce((best, entry) => Math.max(best, entry.score), 0));
+  newRecordEl.textContent = "";
   chainEl.textContent = "0";
   maxchainEl.textContent = "0";
   timeLeftMs = TIME_LIMIT_MS;

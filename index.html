@@ -17,9 +17,16 @@
     <main class="game-layout">
       <section class="dashboard" aria-label="プレイ状況">
         <div id="controls">
-          <div class="stat-wrapper score-card">
-            <div class="stat-label">SCORE</div>
-            <div id="score">0</div>
+          <div class="score-card">
+            <div class="stat-wrapper">
+              <div class="stat-label">SCORE</div>
+              <div id="score">0</div>
+            </div>
+            <div class="stat-wrapper">
+              <div class="stat-label">HIGH SCORE</div>
+              <div id="high-score">0</div>
+              <div class="new-record" id="new-record" role="status"></div>
+            </div>
           </div>
           <div class="stats-grid">
             <div class="stat-wrapper chain-card"><div class="stat-label">CHAIN</div><div id="chain">0</div></div>
