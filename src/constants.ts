@@ -1,7 +1,7 @@
 // ゲーム全体で共有する定数と基本型。
 // このモジュールは他に依存しない(依存グラフの末端)。
 
-export const VERSION = "1.0.6";
+export const VERSION = "1.0.7";
 
 export const SIZE = 8;
 export const CELL_COUNT = SIZE * SIZE;
@@ -19,6 +19,13 @@ export const SPEED_STEP_MS = 5 * 1000;    // レベルアップ（速度アッ�
 // チェイン・マイルストーン
 export const MILESTONE_CHAIN_INTERVAL = 50; // 何チェインごとにオーバーレイ表示するか
 
+export function clearTier(chain: number): 0 | 1 | 2 | 3 {
+  if (chain >= 10) return 3;
+  if (chain >= 5) return 2;
+  if (chain >= 2) return 1;
+  return 0;
+}
+
 // フェード時間の動的短縮
 export const FADE_MS = 2350;       // 消えるまでの時間(初期値)
 export const FADE_MS_MIN = 1000;   // 消えるまでの時間(最小値、chain=FADE_CHAIN_MAX以上)
@@ -31,9 +38,6 @@ export const DRAG_SCALE = 1.12; // ドラッグ中パネルの拡大率
 // タイムバーの色変化閾値(残り時間の割合)
 export const TIME_BAR_MID_RATIO = 0.5; // この割合を下回ると黄色になる
 export const TIME_BAR_LOW_RATIO = 0.2; // この割合を下回ると赤になる
-
-// フェードアニメーション
-// 薄い領域の色混合割合は style.css の .panel.fading (color-mix の 25%) が持つ
 
 // アニメーションループ
 export const TICK_MAX_DT_MS = 100; // フレーム間隔の上限(タブ非表示からの復帰で時間が飛ぶのを防ぐ)

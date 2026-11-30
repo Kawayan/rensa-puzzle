@@ -38,13 +38,23 @@ import {
   previewEl,
   timeBarFillEl,
   timeBarTextEl,
+  timerEl,
+  timeBarEl,
   gameOverEl,
   finalScoreEl,
+  finalChainEl,
   scoreListEl,
   restartBtn,
+  resultMenuBtn,
   chainMilestoneEl,
   startscreenEl,
   startBtn,
+  startButtonLabelEl,
+  startDescriptionEl,
+  pauseDescriptionEl,
+  menuRestartBtn,
+  restartConfirmationEl,
+  confirmRestartBtn,
   bgmSelectEl,
   bgmVolumeEl,
   bgmVolumeValueEl,
@@ -74,6 +84,7 @@ import {
 import { saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
 import { populateBgmSelect, playBgm, stopBgm, getVolumeStep, setVolumeStep } from "./bgm.js";
+import { resetEffects, showPanelClear, showTimeGain } from "./effects.js";
 
 // ---- 状態 ----
 let board: (Panel | null)[] = new Array(CELL_COUNT).fill(null);
@@ -87,16 +98,25 @@ let nextColors: Color[] = [];            // 各列の次に落ちてくる色
 const previewEls: HTMLDivElement[] = []; // プレビュー行のセル(列順)
 
 let selectedId: number | null = null;
-let isDragging = false;
+let activePointer: number | null = null;
+let keyboardHeld = false;
+const arrowSteps: Partial<Record<string, [number, number]>> = {
+  ArrowUp: [-1, 0],
+  ArrowDown: [1, 0],
+  ArrowLeft: [0, -1],
+  ArrowRight: [0, 1],
+};
 let dragCell = -1;          // ドラッグ中の保持パネルの論理セル
 // ドラッグ中の盤面 rect キャッシュ。getBoundingClientRect は強制レイアウトを起こすため
 // pointerdown で1回だけ取得し、resize/scroll で破棄する(盤面はドラッグ中に動かない)。
 let dragRect: DOMRect | null = null;
-let isFalling = false;      // 落下アニメ中フラグ
+let fallUntil = 0;
 let timeLeftMs = TIME_LIMIT_MS; // 残り時間
 let lastFrameTime = 0;          // 直前フレームの時刻(delta計算用)
-let gameOver = false;
-let running = false;            // ゲームループ稼働中フラグ(スタート画面表示中はfalse)
+let frame = 0;                  // 次のフレーム。0 はプレイ停止中
+let pausedAt: number | null = null;
+let pausedDuration = 0;
+let pausedBoardAnimations: Animation[] = [];
 let lastSpeedStep = 0;          // 前フレームの速度ステップ(レベル更新検知用)
 
 // 毎フレームの無駄な DOM 書き込みを抑えるための直近値キャッシュ
@@ -105,7 +125,12 @@ let lastBarBand = "";    // 直近のタイムバー色バンド("high"|"mid"|"l
 let lastBarSec = -1;     // 直近のタイムバー表示秒
 
 // ゲーム開始時刻。リセット時に更新し、LEVELと速度倍率を1に戻す。
-let sessionStartTime = performance.now();
+let sessionStartTime = 0;
+
+// メニューを開いている間は、消去や落下を含むゲーム内時刻を進めない。
+function gameTime(): number {
+  return (pausedAt ?? performance.now()) - pausedDuration;
+}
 
 // 全パネルを論理位置へ再配置(リサイズ時など)
 function syncAllPositions(): void {
@@ -250,17 +275,19 @@ function setSelected(id: number | null): void {
 
 // ---- 入力 (マウス & タッチ) ----
 function onPointerDown(e: PointerEvent): void {
-  // 落下アニメ中(isFalling)でも掴めるようにする。board[] は重力処理後に確定済みで
+  // 落下アニメ中でも掴めるようにする。board[] は重力処理後に確定済みで
   // 視覚位置だけがアニメ中なので、論理的には掴んで問題ない。
-  if (gameOver) return;
+  if (!frame || activePointer !== null || !e.isPrimary || e.button !== 0) return;
   const rect = (dragRect = boardEl.getBoundingClientRect());
   const { row, col } = pointerToCell(e.clientX, e.clientY, rect);
   const cell = idx(row, col);
   const panel = board[cell];
   if (!panel) return;
 
+  releaseKeyboardPanel();
+  boardEl.focus({ preventScroll: true });
   setSelected(panel.id);
-  isDragging = true;
+  activePointer = e.pointerId;
   dragCell = cell;
   try {
     boardEl.setPointerCapture(e.pointerId);
@@ -271,13 +298,12 @@ function onPointerDown(e: PointerEvent): void {
   const el = panelEls.get(panel.id)!;
   el.classList.remove("falling"); // 落下トランジションを切り、掴んだ瞬間に指へ追従させる
   el.classList.add("dragging");
-  document.body.style.cursor = "grabbing";
   followPointer(el, e.clientX, e.clientY, rect);
   e.preventDefault();
 }
 
 function onPointerMove(e: PointerEvent): void {
-  if (!isDragging || selectedId === null) return;
+  if (activePointer !== e.pointerId || selectedId === null) return;
 
   const held = board[dragCell];
   if (!held || held.id !== selectedId) return;
@@ -290,25 +316,37 @@ function onPointerMove(e: PointerEvent): void {
   const { row, col } = pointerToCell(e.clientX, e.clientY, rect);
   const newCell = idx(row, col);
   if (newCell === dragCell) return;
-
-  const target = board[newCell];
-  if (!target) return;
-
-  // 論理位置を入れ替え。保持パネルは指に追従、相手はセルへスナップ
-  board[dragCell] = target;
-  board[newCell] = held;
-  const targetEl = panelEls.get(target.id)!;
-  targetEl.classList.remove("falling");
-  targetEl.style.transform = cellTransform(rowOf(dragCell), colOf(dragCell));
+  swapPanel(dragCell, newCell, true);
   dragCell = newCell;
   resolveMatches();
 }
 
+function swapPanel(from: number, to: number, followDrag: boolean): void {
+  const held = board[from]!;
+  const target = board[to]!;
+  board[from] = target;
+  board[to] = held;
+  const targetEl = panelEls.get(target.id)!;
+  targetEl.classList.remove("falling");
+  targetEl.style.transform = cellTransform(rowOf(from), colOf(from));
+  if (!followDrag) {
+    const heldEl = panelEls.get(held.id)!;
+    heldEl.classList.remove("falling");
+    heldEl.style.transform = cellTransform(rowOf(to), colOf(to));
+  }
+}
+
 function onPointerUp(e: PointerEvent): void {
-  if (!isDragging) return;
-  isDragging = false;
+  if (activePointer !== e.pointerId) return;
+  releasePointer();
+  resolveMatches();
+}
+
+function releasePointer(): void {
+  if (activePointer === null) return;
+  const pointer = activePointer;
+  activePointer = null;
   dragRect = null;
-  document.body.style.cursor = "";
   if (selectedId !== null) {
     const el = panelEls.get(selectedId);
     if (el) {
@@ -316,12 +354,46 @@ function onPointerUp(e: PointerEvent): void {
       el.style.transform = cellTransform(rowOf(dragCell), colOf(dragCell));
     }
   }
-  try {
-    boardEl.releasePointerCapture(e.pointerId);
-  } catch {
-    /* ignore */
+  if (boardEl.hasPointerCapture(pointer)) boardEl.releasePointerCapture(pointer);
+}
+
+function releaseKeyboardPanel(): void {
+  keyboardHeld = false;
+  if (selectedId !== null) panelEls.get(selectedId)?.classList.remove("held");
+}
+
+function onBoardKeyDown(e: KeyboardEvent): void {
+  if (!frame || activePointer !== null || e.altKey || e.ctrlKey || e.metaKey) return;
+  const direction = Object.hasOwn(arrowSteps, e.key) ? arrowSteps[e.key] : undefined;
+  const activate = e.key === " " || e.key === "Enter";
+  if (!direction && !activate) return;
+  e.preventDefault();
+
+  let cell = board.findIndex((panel) => panel?.id === selectedId);
+  if (cell < 0) {
+    cell = idx(Math.floor(SIZE / 2), Math.floor(SIZE / 2));
+    setSelected(board[cell]!.id);
   }
-  resolveMatches();
+
+  if (activate) {
+    if (e.repeat) return;
+    keyboardHeld = !keyboardHeld;
+    panelEls.get(board[cell]!.id)?.classList.toggle("held", keyboardHeld);
+    return;
+  }
+  if (!direction) return;
+
+  const [dr, dc] = direction;
+  const row = clamp(rowOf(cell) + dr, 0, SIZE - 1);
+  const col = clamp(colOf(cell) + dc, 0, SIZE - 1);
+  const next = idx(row, col);
+  if (next === cell) return;
+  if (keyboardHeld) {
+    swapPanel(cell, next, false);
+    resolveMatches();
+  } else {
+    setSelected(board[next]!.id);
+  }
 }
 
 // 保持パネルをポインタ位置へ追従(中心合わせ + 拡大)。
@@ -339,7 +411,7 @@ function followPointer(
 }
 
 // パネルをフェード開始(または連鎖巻き込みでタイマーリセット)状態にする。
-// グラデーション本体は CSS(.panel.fading)が持ち、JS は進行率 --fade-pct のみ更新する。
+// 消去の境界線と残り時間ゲージは CSS で描画し、JS は進行率だけを更新する。
 function startFading(p: Panel, now: number): void {
   p.fadingSince = now;
   p.fadePct = -1;
@@ -351,8 +423,7 @@ function startFading(p: Panel, now: number): void {
 }
 
 // ---- 消去判定 (仕様3・5) ----
-function resolveMatches(): void {
-  const now = performance.now();
+function resolveMatches(now = gameTime()): void {
   const comps = findComponents();
   let newlyFading = 0;
   for (const comp of comps) {
@@ -373,7 +444,9 @@ function resolveMatches(): void {
     // それ以外(全員フェード中で新規なし / 5未満で消えかけ無し)は変更しない
   }
   if (newlyFading > 0) {
+    const before = timeLeftMs;
     timeLeftMs = Math.min(TIME_LIMIT_MS, timeLeftMs + newlyFading * RECOVER_MS_PER_PANEL);
+    showTimeGain(timeLeftMs - before);
     playMatchSound(chain);
   }
 }
@@ -410,11 +483,6 @@ function applyGravity(): void {
         // createPanelEl が append 前に transform を設定するので、左上からの斜め移動にならない。
         const startRow = row - emptyCount; // 負の行 = 上方
         createPanelEl(panel, cellTransform(startRow, col));
-      } else {
-        // survivor は現在位置のまま。falling はこの後まとめて付ける
-        if (!(isDragging && panel.id === selectedId)) {
-          el.classList.remove("selected");
-        }
       }
     }
   }
@@ -431,7 +499,7 @@ function applyGravity(): void {
       if (!p) continue;
       const el = panelEls.get(p.id);
       if (!el) continue;
-      if (isDragging && p.id === selectedId) {
+      if (activePointer !== null && p.id === selectedId) {
         // ドラッグ中パネルは落下アニメをスキップし、dragCell だけ新位置に更新する。
         // これをしないと onPointerUp が古い dragCell で要素を誤配置し黒背景が残る。
         dragCell = idx(row, col);
@@ -442,18 +510,13 @@ function applyGravity(): void {
     }
   }
 
-  isFalling = true;
-  window.setTimeout(() => {
-    for (const el of panelEls.values()) el.classList.remove("falling");
-    isFalling = false;
-    resolveMatches(); // 連鎖判定
-  }, FALL_MS);
+  fallUntil = gameTime() + FALL_MS;
 }
 
 // ---- タイムリミット ----
 // セッション経過時間に応じた速度倍率
-function timeSpeedRate(): number {
-  const elapsed = Math.min(performance.now() - sessionStartTime, SPEED_RAMP_MS);
+function timeSpeedRate(now: number): number {
+  const elapsed = Math.min(now - sessionStartTime, SPEED_RAMP_MS);
   const totalSteps = SPEED_RAMP_MS / SPEED_STEP_MS;
   const step = Math.floor(elapsed / SPEED_STEP_MS); // 現在のステップ
   return 1 + (SPEED_RAMP_MAX - 1) * (step / totalSteps);
@@ -461,20 +524,20 @@ function timeSpeedRate(): number {
 
 function updateTimeBar(): void {
   const ratio = Math.max(0, Math.min(1, timeLeftMs / TIME_LIMIT_MS));
-  // 幅は時間経過でなめらかに変化するため毎フレーム更新する
-  timeBarFillEl.style.width = `${ratio * 100}%`;
+  // レイアウトを変えずにバーを毎フレーム更新する。
+  timeBarFillEl.style.transform = `scaleX(${ratio})`;
   // 色バンドは境界をまたいだ時だけ書き換える
   const band = ratio > TIME_BAR_MID_RATIO ? "high" : ratio > TIME_BAR_LOW_RATIO ? "mid" : "low";
   if (band !== lastBarBand) {
     lastBarBand = band;
-    timeBarFillEl.style.background =
-      band === "high" ? "var(--time-high)" : band === "mid" ? "var(--time-mid)" : "var(--time-low)";
+    timerEl.dataset["band"] = band;
   }
   // 残り秒(切り上げ)は変わった時だけ書き換える
   const sec = Math.ceil(timeLeftMs / 1000);
   if (sec !== lastBarSec) {
     lastBarSec = sec;
     timeBarTextEl.textContent = String(sec);
+    timeBarEl.setAttribute("aria-valuenow", String(sec));
   }
 }
 
@@ -497,34 +560,31 @@ function renderScoreRanking(entries: ScoreEntry[], current: ScoreEntry): void {
 }
 
 function triggerGameOver(): void {
-  gameOver = true;
-  isDragging = false;
-  stopBgm();
+  stopGameLoop();
   playGameOverSound();
   finalScoreEl.textContent = String(score);
+  finalChainEl.textContent = String(maxChain);
   const current: ScoreEntry = { score, maxChain };
   const top10 = saveBest10(current);
   renderScoreRanking(top10, current);
-  gameOverEl.classList.remove("hidden");
+  gameOverEl.showModal();
 }
 
 // ---- アニメーションループ ----
 function tick(): void {
-  // スタート画面表示中などループ停止要求があれば再スケジュールせず終了
-  if (!running) return;
-  const now = performance.now();
-
-  // ゲームオーバー中はループを止める(再開は startGame 経由)
-  if (gameOver) {
-    running = false;
-    return;
-  }
+  const now = gameTime();
 
   // 残り時間を減らす(タブ非表示などによる大ジャンプは抑制)
   if (lastFrameTime === 0) lastFrameTime = now;
   const dt = Math.min(now - lastFrameTime, TICK_MAX_DT_MS);
   lastFrameTime = now;
-  timeLeftMs -= dt * timeSpeedRate();
+  timeLeftMs -= dt * timeSpeedRate(now);
+
+  if (fallUntil !== 0 && now >= fallUntil) {
+    fallUntil = 0;
+    for (const el of panelEls.values()) el.classList.remove("falling");
+    resolveMatches(now);
+  }
 
   // 速度ステップが上がったらレベル表示を更新
   const step = Math.floor(Math.min(now - sessionStartTime, SPEED_RAMP_MS) / SPEED_STEP_MS);
@@ -549,12 +609,11 @@ function tick(): void {
     // フェード中パネルがある間はゲームオーバーを遅らせる
     if (!anyFading) {
       triggerGameOver();
-      running = false; // ループ停止(再開は startGame 経由)
       return;
     }
   }
 
-  if (!anyFading && !isFalling && chain !== 0) {
+  if (!anyFading && !fallUntil && chain !== 0) {
     chain = 0;
     chainEl.textContent = "0";
   }
@@ -569,9 +628,8 @@ function tick(): void {
     if (elapsed >= fadeMs) {
       expired.push(i);
     } else {
-      // 上から徐々に色が抜けていき、残った色が下端まで減ると消失する。
-      // グラデーションは CSS(.panel.fading)側にあり、ここでは進行率だけを
-      // 1%刻みで更新する(同値ならDOM書き込みをスキップ)。
+      // 上から色が暗くなり、下端のゲージは右から縮む。
+      // 同じ進行率は DOM に書き込まない。
       const pct = Math.min(Math.floor((elapsed / fadeMs) * 100), 100);
       if (pct !== p.fadePct) {
         p.fadePct = pct;
@@ -582,6 +640,8 @@ function tick(): void {
   }
 
   if (expired.length > 0) {
+    chain++;
+    const cleared = expired.map((cellIndex) => ({ cellIndex, color: board[cellIndex]!.color }));
     for (const i of expired) {
       const p = board[i]!;
       const el = panelEls.get(p.id);
@@ -589,34 +649,35 @@ function tick(): void {
       panelEls.delete(p.id);
       if (selectedId === p.id) {
         selectedId = null;
-        if (isDragging) {
-          isDragging = false;
-          document.body.style.cursor = "";
-        }
+        releasePointer();
+        releaseKeyboardPanel();
       }
       board[i] = null;
-      score += chain + 1; // chain倍率: 1連鎖目=1倍、2連鎖目=2倍…
     }
+    score += expired.length * chain;
     scoreEl.textContent = String(score);
-    chain++;
     chainEl.textContent = String(chain);
     if (chain > maxChain) {
       maxChain = chain;
       maxchainEl.textContent = String(maxChain);
     }
     if (chain % MILESTONE_CHAIN_INTERVAL === 0) showChainMilestone(chain);
-    playVanishSound();
+    showPanelClear(cleared, chain);
+    playVanishSound(chain);
     applyGravity();
   }
 
   updateTimeBar();
-  requestAnimationFrame(tick);
+  frame = requestAnimationFrame(tick);
 }
 
 // ---- リセット ----
 function reset(): void {
-  isDragging = false;
-  isFalling = false;
+  for (const animation of pausedBoardAnimations) animation.cancel();
+  pausedBoardAnimations = [];
+  pausedAt = null;
+  pausedDuration = 0;
+  fallUntil = 0;
   selectedId = null;
   score = 0;
   chain = 0;
@@ -626,14 +687,16 @@ function reset(): void {
   maxchainEl.textContent = "0";
   timeLeftMs = TIME_LIMIT_MS;
   lastFrameTime = 0;
-  gameOver = false;
-  gameOverEl.classList.add("hidden");
+  resetEffects();
+  chainMilestoneEl.classList.remove("show");
+  chainMilestoneEl.textContent = "";
   // 表示ゲート用キャッシュをリセットし、バー・秒表示を確実に描き直す
   lastElapsedSec = -1;
+  playtimeEl.innerHTML = "0<small>s</small>";
   lastBarBand = "";
   lastBarSec = -1;
   updateTimeBar();
-  sessionStartTime = performance.now();
+  sessionStartTime = gameTime();
   lastSpeedStep = 0;
   levelEl.textContent = "1";
 
@@ -658,30 +721,92 @@ boardEl.addEventListener("pointerdown", onPointerDown);
 boardEl.addEventListener("pointermove", onPointerMove);
 boardEl.addEventListener("pointerup", onPointerUp);
 boardEl.addEventListener("pointercancel", onPointerUp);
-// ループを止めてスタート画面へ戻る(リスタートボタン)
-function showStartScreen(): void {
-  running = false; // tickループを停止
+boardEl.addEventListener("lostpointercapture", onPointerUp);
+boardEl.addEventListener("keydown", onBoardKeyDown);
+boardEl.addEventListener("blur", releaseKeyboardPanel);
+
+function stopGameLoop(): void {
+  cancelAnimationFrame(frame);
+  frame = 0;
+  releasePointer();
+  releaseKeyboardPanel();
   stopBgm();
-  startscreenEl.classList.remove("hidden");
 }
 
-// スタート画面からゲームを開始する
-function startGame(): void {
-  startscreenEl.classList.add("hidden");
-  playBgm(bgmSelectEl.value); // ユーザー操作直後なので自動再生がブロックされない
-  reset();
-  if (!running) {
-    running = true;
-    requestAnimationFrame(tick);
+function showStartScreen(): void {
+  if (frame) {
+    pausedAt = performance.now();
+    stopGameLoop();
+    pausedBoardAnimations = boardEl.getAnimations({ subtree: true })
+      .filter((animation) => animation.playState === "running");
+    for (const animation of pausedBoardAnimations) animation.pause();
   }
+  const paused = pausedAt !== null;
+  startButtonLabelEl.textContent = paused ? "再開" : "スタート";
+  startDescriptionEl.hidden = paused;
+  pauseDescriptionEl.hidden = !paused;
+  menuRestartBtn.hidden = !paused;
+  gameOverEl.close();
+  startscreenEl.showModal();
+}
+
+function continueGame(): void {
+  startscreenEl.close();
+  lastFrameTime = 0;
+  playBgm(bgmSelectEl.value);
+  frame = requestAnimationFrame(tick);
+  boardEl.focus({ preventScroll: true });
+}
+
+function startGame(): void {
+  gameOverEl.close();
+  reset();
+  continueGame();
+}
+
+function resumeGame(): void {
+  if (pausedAt === null) return;
+  pausedDuration += performance.now() - pausedAt;
+  pausedAt = null;
+  for (const animation of pausedBoardAnimations) {
+    if (animation.playState === "paused") animation.play();
+  }
+  pausedBoardAnimations = [];
+  continueGame();
 }
 
 resetBtn.addEventListener("click", showStartScreen);
-restartBtn.addEventListener("click", showStartScreen);
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.defaultPrevented || e.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (e.repeat || frame) e.preventDefault();
+  if (!e.repeat && frame) showStartScreen();
+});
+restartBtn.addEventListener("click", startGame);
+resultMenuBtn.addEventListener("click", showStartScreen);
+menuRestartBtn.addEventListener("click", () => {
+  if (pausedAt !== null) restartConfirmationEl.showModal();
+});
+confirmRestartBtn.addEventListener("click", () => {
+  if (!restartConfirmationEl.open) return;
+  restartConfirmationEl.close();
+  startGame();
+});
+restartConfirmationEl.addEventListener("close", () => {
+  if (startscreenEl.open) menuRestartBtn.focus({ preventScroll: true });
+});
+startscreenEl.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  resumeGame();
+});
+gameOverEl.addEventListener("cancel", (e) => {
+  e.preventDefault();
+  showStartScreen();
+});
 window.addEventListener("resize", () => {
+  releasePointer();
   invalidateMetrics(); // ボード幅が変わるので寸法キャッシュを破棄
   dragRect = null;     // 盤面位置も変わりうるので rect キャッシュを破棄
-  if (!isDragging) syncAllPositions();
+  syncAllPositions();
 });
 // スクロールで盤面の画面上の位置が変わるため rect キャッシュを破棄する
 window.addEventListener("scroll", () => {
@@ -735,4 +860,9 @@ patternToggleEl.addEventListener("change", () => {
   }
 });
 
-startBtn.addEventListener("click", startGame);
+startBtn.addEventListener("click", () => {
+  if (pausedAt === null) startGame();
+  else resumeGame();
+});
+startscreenEl.showModal();
+reset();

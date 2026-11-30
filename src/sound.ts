@@ -2,6 +2,7 @@
 // AudioContext はこのモジュールに閉じ込め、必要なパラメータは引数で受け取る。
 
 import {
+  clearTier,
   MILESTONE_CHAIN_INTERVAL,
   SOUND_MATCH_GAIN,
   SOUND_MATCH_ATTACK_S,
@@ -103,20 +104,49 @@ export function playGameOverSound(): void {
   void audio.play().catch(() => { /* 再生できない場合は無視 */ });
 }
 
-// パネル消失時: 高音から低音へのすっきりしたスウィープ
-export function playVanishSound(): void {
+const clearVoicings = [
+  { tuning: 1, intervals: [], noteGain: 0 },
+  { tuning: 2 ** (2 / 12), intervals: [7, 12], noteGain: .055 },
+  { tuning: 2 ** (4 / 12), intervals: [0, 7, 12], noteGain: .054 },
+  { tuning: 2 ** (7 / 12), intervals: [0, 4, 7, 12], noteGain: .049 },
+] as const;
+
+// 消去音の輪郭を保ちながら、連鎖が伸びると上昇する和音を重ねる。
+export function playVanishSound(chain: number): void {
   if (seVolumeStep === 0) return; // 消音時は鳴らさない
   const ctx = getAudioCtx();
   const t = ctx.currentTime;
+  const tier = clearTier(chain);
+  const { tuning, intervals, noteGain } = clearVoicings[tier];
+  const volume = seGain();
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
-  osc.type = "sine";
-  osc.frequency.setValueAtTime(SOUND_VANISH_FREQ_HI, t);
-  osc.frequency.exponentialRampToValueAtTime(SOUND_VANISH_FREQ_LO, t + SOUND_VANISH_SWEEP_S);
-  gain.gain.setValueAtTime(SOUND_VANISH_GAIN * seGain(), t);
-  gain.gain.exponentialRampToValueAtTime(0.001, t + SOUND_VANISH_SWEEP_S);
+  osc.type = tier >= 2 ? "triangle" : "sine";
+  osc.frequency.setValueAtTime(SOUND_VANISH_FREQ_HI * tuning, t);
+  osc.frequency.exponentialRampToValueAtTime(SOUND_VANISH_FREQ_LO * tuning, t + SOUND_VANISH_SWEEP_S);
+  gain.gain.setValueAtTime(0, t);
+  gain.gain.linearRampToValueAtTime(SOUND_VANISH_GAIN * volume, t + .005);
+  gain.gain.exponentialRampToValueAtTime(.001 * volume, t + SOUND_VANISH_SWEEP_S);
+  gain.gain.linearRampToValueAtTime(0, t + SOUND_VANISH_DUR_S);
   osc.connect(gain);
   gain.connect(ctx.destination);
   osc.start(t);
   osc.stop(t + SOUND_VANISH_DUR_S);
+
+  intervals.forEach((semitones, i) => {
+    const note = ctx.createOscillator();
+    const envelope = ctx.createGain();
+    const start = t + .035 + i * .039;
+    const end = start + .22 + tier * .025;
+    note.type = i === 0 && tier >= 2 ? "triangle" : "sine";
+    note.frequency.value = 440 * tuning * 2 ** (semitones / 12);
+    envelope.gain.setValueAtTime(0, start);
+    envelope.gain.linearRampToValueAtTime(noteGain * volume, start + .012);
+    envelope.gain.exponentialRampToValueAtTime(.001 * volume, end - .015);
+    envelope.gain.linearRampToValueAtTime(0, end);
+    note.connect(envelope);
+    envelope.connect(ctx.destination);
+    note.start(start);
+    note.stop(end);
+  });
 }
