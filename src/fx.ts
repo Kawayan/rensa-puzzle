@@ -1,6 +1,6 @@
 // 盤面の上に重ねる演出(しぶき・得点の飛び出し)。ゲームの進行には影響しない。
 
-import type { Color } from "./constants.js";
+import type { ClearTier, Color } from "./constants.js";
 import { SYRUP, round } from "./painter.js";
 
 type Ctx = CanvasRenderingContext2D;
@@ -13,34 +13,48 @@ interface Drop {
   x: number; y: number; vx: number; vy: number;
   r: number; age: number; life: number; color: string; shard: boolean; spin: number;
 }
-interface Pop { x: number; y: number; age: number; color: string }
+interface Pop { x: number; y: number; age: number; color: string; grow: number }
+interface Flash { x: number; y: number; w: number; h: number; r: number; age: number; power: number; color: string }
 interface Label {
   x: number; y: number; age: number; life: number;
-  text: string; sub: string; size: number; color: string; big: boolean;
+  text: string; sub: string; subSize: number; size: number; color: string; big: boolean;
 }
 
 const MAX_DROPS = 280;
 const POP_MS = 220;
+const FLASH_MS = 460;
+
+// 連鎖の段階(clearTier)ごとの派手さ。
+// drops: しぶきの量 / reach: 飛ぶ勢い / ring: 輪の広がり / flash: 盤面のふちの光 / sub: 連鎖数の文字の大きさ
+const TIERS: Record<ClearTier, { drops: number; reach: number; ring: number; flash: number; sub: number }> = {
+  0: { drops: 0.6, reach: 0.8, ring: 0.3, flash: 0, sub: 0.5 },
+  1: { drops: 1, reach: 1, ring: 0.45, flash: 0, sub: 0.52 },
+  2: { drops: 1.3, reach: 1.2, ring: 0.65, flash: 0.55, sub: 0.6 },
+  3: { drops: 1.7, reach: 1.45, ring: 0.9, flash: 1, sub: 0.7 },
+};
 
 export class Fx {
   private drops: Drop[] = [];
   private pops: Pop[] = [];
   private labels: Label[] = [];
+  private flashes: Flash[] = [];
 
   clear(): void {
     this.drops = [];
     this.pops = [];
     this.labels = [];
+    this.flashes = [];
   }
 
   // パネル1枚が消えた時のしぶき。(x, y) は中心、cell は1マスの大きさ
-  burst(x: number, y: number, color: Color, cell: number, amount: number): void {
+  burst(x: number, y: number, color: Color, cell: number, amount: number, tier: ClearTier): void {
     const p = SYRUP[color];
-    this.pops.push({ x, y, age: 0, color: p.hi });
-    for (let i = 0; i < amount && this.drops.length < MAX_DROPS; i++) {
+    const { drops, reach, ring } = TIERS[tier];
+    this.pops.push({ x, y, age: 0, color: p.hi, grow: ring });
+    for (let i = 0; i < Math.round(amount * drops) && this.drops.length < MAX_DROPS; i++) {
       const shard = i % 3 === 2;
       const a = Math.random() * Math.PI * 2;
-      const v = cell * (2 + Math.random() * 5);
+      const v = cell * (2 + Math.random() * 5) * reach;
       this.drops.push({
         x: x + Math.cos(a) * cell * 0.25,
         y: y + Math.sin(a) * cell * 0.25,
@@ -56,13 +70,21 @@ export class Fx {
     }
   }
 
-  label(x: number, y: number, text: string, sub: string, size: number, color: Color): void {
-    this.labels.push({ x, y, age: 0, life: 820, text, sub, size, color: SYRUP[color].lo, big: false });
+  // 連鎖が伸びてきたら、盤面のふちを消えた色で光らせる
+  flash(x: number, y: number, w: number, h: number, r: number, color: Color, tier: ClearTier): void {
+    const power = TIERS[tier].flash;
+    if (power > 0) this.flashes = [{ x, y, w, h, r, age: 0, power, color: SYRUP[color].base }];
+  }
+
+  label(x: number, y: number, text: string, sub: string, size: number, color: Color, tier: ClearTier): void {
+    this.labels.push({
+      x, y, age: 0, life: 820, text, sub, subSize: size * TIERS[tier].sub, size, color: SYRUP[color].lo, big: false,
+    });
   }
 
   // 節目の連鎖。盤面を隠さないよう縁取りだけの大きな文字を短く出す
   milestone(x: number, y: number, text: string, size: number): void {
-    this.labels.push({ x, y, age: 0, life: 1000, text, sub: "", size, color: "#d9293d", big: true });
+    this.labels.push({ x, y, age: 0, life: 1000, text, sub: "", subSize: 0, size, color: "#d9293d", big: true });
   }
 
   update(dt: number, cell: number): void {
@@ -76,15 +98,34 @@ export class Fx {
     }
     for (const p of this.pops) p.age += dt;
     for (const l of this.labels) l.age += dt;
+    for (const f of this.flashes) f.age += dt;
     this.drops = this.drops.filter((d) => d.age < d.life);
     this.pops = this.pops.filter((p) => p.age < POP_MS);
     this.labels = this.labels.filter((l) => l.age < l.life);
+    this.flashes = this.flashes.filter((f) => f.age < FLASH_MS);
   }
 
   draw(c: Ctx, cell: number): void {
+    for (const f of this.flashes) {
+      // 紺の枠の上に白い光、その外へ消えた色の輪。空と海のどちらが背景でも見える組み合わせ
+      const k = f.age / FLASH_MS;
+      const out = cell * (0.06 + 0.5 * f.power * (1 - (1 - k) ** 3));
+      c.strokeStyle = f.color;
+      c.globalAlpha = f.power * (1 - k);
+      c.lineWidth = cell * 0.16 * f.power * (1 - k * 0.7);
+      round(c, f.x - out, f.y - out, f.w + out * 2, f.h + out * 2, f.r + out);
+      c.stroke();
+      const line = cell * 0.09;
+      c.strokeStyle = "#fff";
+      c.globalAlpha = f.power * (1 - k) ** 1.5;
+      c.lineWidth = line;
+      round(c, f.x + line / 2, f.y + line / 2, f.w - line, f.h - line, f.r - line / 2);
+      c.stroke();
+    }
+    c.globalAlpha = 1;
     for (const p of this.pops) {
       const k = p.age / POP_MS;
-      const s = cell * (0.9 + 0.45 * (1 - (1 - k) ** 3));
+      const s = cell * (0.9 + p.grow * (1 - (1 - k) ** 3));
       c.globalAlpha = 0.8 * (1 - k);
       c.strokeStyle = p.color;
       c.lineWidth = cell * 0.12 * (1 - k);
@@ -125,7 +166,7 @@ export class Fx {
     c.textBaseline = "middle";
     c.lineJoin = "round";
     outlined(c, l.text, 0, 0, l.size, "#fff", l.color);
-    if (l.sub) outlined(c, l.sub, 0, l.size * 0.82, l.size * 0.5, "#fff", INK);
+    if (l.sub) outlined(c, l.sub, 0, l.size * 0.57 + l.subSize * 0.5, l.subSize, "#fff", INK);
     c.restore();
   }
 }

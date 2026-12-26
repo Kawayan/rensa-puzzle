@@ -3,7 +3,8 @@
 
 import { TICK_MAX_DT_MS, TIME_BAR_LOW_RATIO, TIME_LIMIT_MS, VERSION } from "./constants.js";
 import {
-  againBtn, announceEl, bgmSelectEl, bgmVolumeEl, bgmVolumeValueEl, boardEl, calmEl, fieldEl,
+  againBtn, announceEl, bgmSelectEl, bgmVolumeEl, bgmVolumeValueEl, boardEl, calmEl,
+  confirmCancelBtn, confirmDialog, confirmOkBtn, confirmTextEl, confirmTitleEl, fieldEl,
   finalChainEl, finalClearedEl, finalLevelEl, finalScoreEl, finalTimeEl, howtoBtn, howtoDialog,
   logoEl, notesRankingEl, notesRulesEl, patternsEl, pauseBtn, pauseDialog, pauseSettingsBtn, quitBtn, readyEl, recordsBtn,
   recordsDialog, recordsEmptyEl, recordsRankingEl, resultDialog, resultRankingEl, resultTitleEl,
@@ -74,7 +75,7 @@ function onEvent(e: GameEvent): void {
       vibrate(12);
       break;
     case "vanish":
-      playVanish(e.groups.reduce((n, g) => n + g.cells.length, 0));
+      playVanish(e.groups.reduce((n, g) => n + g.cells.length, 0), e.chain);
       hud.chain(e.chain);
       vibrate(e.milestone ? 60 : 22);
       if (e.milestone) playMilestone();
@@ -331,19 +332,39 @@ function openSettings(): void {
 
 startBtn.addEventListener("click", startGame);
 againBtn.addEventListener("click", startGame);
-retryBtn.addEventListener("click", startGame);
 resumeBtn.addEventListener("click", resume);
 pauseBtn.addEventListener("click", pause);
 settingsBtn.addEventListener("click", openSettings);
 pauseSettingsBtn.addEventListener("click", openSettings);
-for (const btn of [titleBtn, quitBtn]) {
-  btn.addEventListener("click", () => {
-    playUi();
-    stopBgm();
-    closeDialogs();
-    showTitle();
-  });
+function backToTitle(): void {
+  playUi();
+  stopBgm();
+  closeDialogs();
+  showTitle();
 }
+titleBtn.addEventListener("click", backToTitle);
+
+// 今のプレイを捨てる操作は、押し間違いに備えて一度確かめる
+let onConfirm: () => void = () => {};
+function confirmLeave(title: string, text: string, ok: string, then: () => void): void {
+  playUi();
+  confirmTitleEl.textContent = title;
+  confirmTextEl.textContent = text;
+  confirmOkBtn.textContent = ok;
+  onConfirm = then;
+  confirmDialog.showModal();
+}
+retryBtn.addEventListener("click", () => confirmLeave(
+  "最初からやり直しますか？", "今のプレイを終了し、新しい盤面で始めます。スコアは記録に残りません。", "やり直す", startGame,
+));
+quitBtn.addEventListener("click", () => confirmLeave(
+  "タイトルへ戻りますか？", "今のプレイを終了します。スコアは記録に残りません。", "タイトルへ", backToTitle,
+));
+confirmOkBtn.addEventListener("click", () => onConfirm());
+confirmCancelBtn.addEventListener("click", () => {
+  playUi();
+  confirmDialog.close();
+});
 howtoBtn.addEventListener("click", () => {
   playUi();
   howtoDialog.showModal();
@@ -387,8 +408,8 @@ window.addEventListener("keydown", (e) => {
     return;
   }
   if (e.code === "KeyP" || (e.code === "Escape" && screen !== "pause")) {
-    if (screen === "pause" && !settingsDialog.open) resume();
-    else pause();
+    if (screen !== "pause") pause();
+    else if (!settingsDialog.open && !confirmDialog.open) resume();
   }
 });
 

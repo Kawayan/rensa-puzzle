@@ -677,10 +677,17 @@ body[data-screen="play"] .field[data-grabbing] {
   display: none !important;
 }
 
-.empty {
+.empty,
+.confirm-text {
   margin: 0;
   text-align: center;
   color: var(--ink-soft);
+}
+
+.confirm-text {
+  line-height: 1.6;
+  word-break: auto-phrase;
+  text-wrap: balance;
 }
 
 /* ---- 遊び方 ---- */

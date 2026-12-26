@@ -49,6 +49,13 @@ export const pauseSettingsBtn = el<HTMLButtonElement>("pauseSettingsBtn");
 export const quitBtn = el<HTMLButtonElement>("quitBtn");
 
 // 結果
+// 今のプレイを捨てる前の確認
+export const confirmDialog = el<HTMLDialogElement>("confirmDialog");
+export const confirmTitleEl = el("confirmTitle");
+export const confirmTextEl = el("confirmText");
+export const confirmCancelBtn = el<HTMLButtonElement>("confirmCancelBtn");
+export const confirmOkBtn = el<HTMLButtonElement>("confirmOkBtn");
+
 export const resultDialog = el<HTMLDialogElement>("resultDialog");
 export const resultTitleEl = el("resultTitle");
 export const finalScoreEl = el("finalScore");

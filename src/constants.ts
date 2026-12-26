@@ -1,7 +1,7 @@
 // ゲーム全体で共有する定数と基本型。
 // このモジュールは他に依存しない(依存グラフの末端)。
 
-export const VERSION = "1.0.6";
+export const VERSION = "1.0.8";
 
 export const SIZE = 8;
 export const CELL_COUNT = SIZE * SIZE;
@@ -19,6 +19,15 @@ export const SPEED_STEP_MS = 5 * 1000;    // レベルアップ（速度アッ�
 
 // チェイン・マイルストーン
 export const MILESTONE_CHAIN_INTERVAL = 50; // 何チェインごとに大きく祝うか
+
+// 消えた時の音と演出の派手さ。連鎖が伸びるほど上がる
+export type ClearTier = 0 | 1 | 2 | 3;
+export function clearTier(chain: number): ClearTier {
+  if (chain >= 10) return 3;
+  if (chain >= 5) return 2;
+  if (chain >= 2) return 1;
+  return 0;
+}
 
 // フェード時間の動的短縮
 export const FADE_MS = 2350;       // 消えるまでの時間(初期値)

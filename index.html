@@ -103,6 +103,15 @@
     </div>
   </dialog>
 
+  <dialog class="sheet" id="confirmDialog" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <h2 id="confirmTitle"></h2>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="row">
+      <button type="button" class="btn" id="confirmCancelBtn" autofocus>キャンセル</button>
+      <button type="button" class="btn btn-main" id="confirmOkBtn"></button>
+    </div>
+  </dialog>
+
   <dialog class="sheet" id="resultDialog" aria-labelledby="resultTitle">
     <h2 id="resultTitle">タイムアップ</h2>
     <p class="result-score"><span id="finalScore">0</span><small>点</small></p>

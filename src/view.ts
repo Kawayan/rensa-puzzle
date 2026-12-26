@@ -8,6 +8,7 @@ import {
   HOLD_SCALE,
   HOLD_SCALE_TOUCH,
   SIZE,
+  clearTier,
 } from "./constants.js";
 import type { Color, Panel } from "./constants.js";
 import type { DragPoint } from "./drag.js";
@@ -207,21 +208,24 @@ export class BoardView {
       case "vanish": {
         const total = e.groups.reduce((n, g) => n + g.cells.length, 0);
         const amount = this.calm ? 0 : total > 20 ? 4 : total > 10 ? 6 : 9;
+        const tier = clearTier(e.chain);
         for (const g of e.groups) {
           for (const i of g.cells) {
             const { x, y } = this.center(rowOf(i), colOf(i));
-            this.fx.burst(x, y, g.color, cell, amount);
+            this.fx.burst(x, y, g.color, cell, amount, tier);
           }
           const mid = centroid(g.cells);
           const { x, y } = this.center(mid.row, clamp(mid.col, 0.6, SIZE - 1.6));
           const size = cell * clamp(0.52 + g.cells.length * 0.022, 0.6, 1);
-          this.fx.label(x, y, `+${g.points}`, e.chain > 1 ? `${e.chain}連鎖` : "", size, g.color);
+          this.fx.label(x, y, `+${g.points}`, e.chain > 1 ? `${e.chain}連鎖` : "", size, g.color, tier);
         }
         if (e.milestone) {
           const { x, y } = this.center((SIZE - 1) / 2, (SIZE - 1) / 2);
           this.fx.milestone(x, y, `${e.chain}連鎖!`, cell * 1.5);
         }
         if (!this.calm) {
+          const f = this.layout.frame;
+          this.fx.flash(f.x, f.y, f.w, f.h, cell * 0.36, e.groups[0]!.color, tier);
           this.kick = Math.min(cell * 0.11, 1.5 + total * 0.22);
           this.kickAt = this.clock;
         }

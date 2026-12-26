@@ -2,6 +2,7 @@
 // すべての音は1本のバス(音量 → コンプレッサー)を通り、連鎖で音が重なっても割れない。
 
 import {
+  clearTier,
   MILESTONE_CHAIN_INTERVAL,
   SOUND_MATCH_ATTACK_S,
   SOUND_MATCH_DECAY_S,
@@ -117,13 +118,33 @@ export function playMatch(chain: number): void {
   });
 }
 
-// パネル消失時: 高音から低音へのすっきりしたスウィープに、泡のはじける音を添える
-export function playVanish(count: number): void {
+// パネル消失時: 高音から低音へのすっきりしたスウィープに、泡のはじける音を添える。
+// 連鎖が伸びると全体の音程が上がり、重なる和音も厚くなる
+const VANISH_VOICES: readonly { pitch: number; chord: readonly number[]; gain: number }[] = [
+  { pitch: 1, chord: [], gain: 0 },
+  { pitch: 2 ** (2 / 12), chord: [7, 12], gain: 0.055 },
+  { pitch: 2 ** (4 / 12), chord: [0, 7, 12], gain: 0.054 },
+  { pitch: 2 ** (7 / 12), chord: [0, 4, 7, 12], gain: 0.049 },
+];
+export function playVanish(count: number, chain: number): void {
+  const tier = clearTier(chain);
+  const { pitch, chord, gain } = VANISH_VOICES[tier]!;
   tone({
-    hz: SOUND_VANISH_FREQ_HI,
-    to: SOUND_VANISH_FREQ_LO,
+    hz: SOUND_VANISH_FREQ_HI * pitch,
+    to: SOUND_VANISH_FREQ_LO * pitch,
     dur: SOUND_VANISH_SWEEP_S,
     gain: SOUND_VANISH_GAIN,
+    type: tier >= 2 ? "triangle" : "sine",
+  });
+  chord.forEach((semitones, i) => {
+    tone({
+      hz: 440 * pitch * 2 ** (semitones / 12),
+      at: 0.035 + i * 0.039,
+      dur: 0.22 + tier * 0.025,
+      gain,
+      attack: 0.012,
+      type: i === 0 && tier >= 2 ? "triangle" : "sine",
+    });
   });
   for (let i = 0; i < Math.min(6, Math.ceil(count / 2)); i++) {
     const hz = 900 + Math.random() * 900;

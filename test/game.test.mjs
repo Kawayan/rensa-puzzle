@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 
 import { Game } from "../dist/game.js";
 import { findComponents, idx } from "../dist/grid.js";
-import { FADE_MS, FALL_MS, MIN_MATCH, SIZE, SPEED_STEP_MS, TIME_LIMIT_MS } from "../dist/constants.js";
+import { FADE_MS, FALL_MS, MIN_MATCH, SIZE, SPEED_STEP_MS, TIME_LIMIT_MS, clearTier } from "../dist/constants.js";
 
 const KEY = { r: "red", b: "blue", g: "green", y: "yellow", p: "purple" };
 
@@ -155,4 +155,9 @@ test("レベルは5秒ごとに上がり、時間の減りも速くなる", () =
   run(g, SPEED_STEP_MS);
   assert.equal(g.level, 2);
   assert.ok(g.speedRate > 1);
+});
+
+test("消えた時の演出は2・5・10連鎖で段階が上がる", () => {
+  const tiers = [0, 1, 2, 4, 5, 9, 10, 50].map(clearTier);
+  assert.deepEqual(tiers, [0, 0, 1, 1, 2, 2, 3, 3]);
 });
