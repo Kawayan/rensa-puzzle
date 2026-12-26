@@ -1,28 +1,78 @@
 // HTML 上の各要素への参照をまとめたモジュール。
 // このモジュールは他に依存しない。
 
-export const boardEl = document.getElementById("board") as HTMLDivElement;
-export const scoreEl = document.getElementById("score") as HTMLDivElement;
-export const chainEl = document.getElementById("chain") as HTMLDivElement;
-export const maxchainEl = document.getElementById("maxchain") as HTMLDivElement;
-export const levelEl = document.getElementById("level") as HTMLDivElement;
-export const seedDisplayEl = document.getElementById("seed-display") as HTMLSpanElement;
-export const resetBtn = document.getElementById("resetBtn") as HTMLButtonElement;
-export const versionEl = document.getElementById("version") as HTMLElement;
-export const previewEl = document.getElementById("preview") as HTMLDivElement;
-export const timeBarFillEl = document.getElementById("timebar-fill") as HTMLDivElement;
-export const timeBarTextEl = document.getElementById("timebar-text") as HTMLSpanElement;
-export const gameOverEl = document.getElementById("gameover") as HTMLDivElement;
-export const finalScoreEl = document.getElementById("finalScore") as HTMLSpanElement;
-export const scoreListEl = document.getElementById("scoreList") as HTMLOListElement;
-export const restartBtn = document.getElementById("restartBtn") as HTMLButtonElement;
-export const chainMilestoneEl = document.getElementById("chain-milestone") as HTMLDivElement;
-export const startscreenEl = document.getElementById("startscreen") as HTMLDivElement;
-export const startBtn = document.getElementById("startBtn") as HTMLButtonElement;
-export const bgmSelectEl = document.getElementById("bgm-select") as HTMLSelectElement;
-export const bgmVolumeEl = document.getElementById("bgm-volume") as HTMLInputElement;
-export const bgmVolumeValueEl = document.getElementById("bgm-volume-value") as HTMLSpanElement;
-export const seVolumeEl = document.getElementById("se-volume") as HTMLInputElement;
-export const seVolumeValueEl = document.getElementById("se-volume-value") as HTMLSpanElement;
-export const patternToggleEl = document.getElementById("pattern-toggle") as HTMLInputElement;
-export const playtimeEl = document.getElementById("playtime") as HTMLDivElement;
+function el<T extends HTMLElement = HTMLElement>(id: string): T {
+  const found = document.getElementById(id);
+  if (!found) throw new Error(`#${id} が見つかりません`);
+  return found as T;
+}
+
+// 背景・盤面
+export const seaEl = el("sea");
+export const fieldEl = el<HTMLDivElement>("field");
+export const boardEl = el<HTMLCanvasElement>("board");
+export const readyEl = el("ready");
+export const announceEl = el("announce");
+
+// タイトル
+export const logoEl = el<HTMLCanvasElement>("logo");
+export const titleBestEl = el("titleBest");
+export const notesRankingEl = el("notesRanking");
+export const notesRulesEl = el("notesRules");
+export const titleRankingEl = el<HTMLOListElement>("titleRanking");
+export const startBtn = el<HTMLButtonElement>("startBtn");
+export const howtoBtn = el<HTMLButtonElement>("howtoBtn");
+export const recordsBtn = el<HTMLButtonElement>("recordsBtn");
+export const settingsBtn = el<HTMLButtonElement>("settingsBtn");
+
+// プレイ中の表示
+export const scoreEl = el("score");
+export const bestEl = el("best");
+export const chainEl = el("chain");
+export const chainCountEl = el("chainCount");
+export const chainLifeEl = el("chainLife");
+export const levelEl = el("level");
+export const playtimeEl = el("playtime");
+export const maxchainEl = el("maxchain");
+export const pauseBtn = el<HTMLButtonElement>("pauseBtn");
+export const timebarEl = el("timebar");
+export const timebarFillEl = el("timebarFill");
+export const timebarGainEl = el("timebarGain");
+export const timebarTextEl = el("timebarText");
+export const timebarPlusEl = el("timebarPlus");
+
+// 一時停止
+export const pauseDialog = el<HTMLDialogElement>("pauseDialog");
+export const resumeBtn = el<HTMLButtonElement>("resumeBtn");
+export const retryBtn = el<HTMLButtonElement>("retryBtn");
+export const pauseSettingsBtn = el<HTMLButtonElement>("pauseSettingsBtn");
+export const quitBtn = el<HTMLButtonElement>("quitBtn");
+
+// 結果
+export const resultDialog = el<HTMLDialogElement>("resultDialog");
+export const resultTitleEl = el("resultTitle");
+export const finalScoreEl = el("finalScore");
+export const finalChainEl = el("finalChain");
+export const finalClearedEl = el("finalCleared");
+export const finalLevelEl = el("finalLevel");
+export const finalTimeEl = el("finalTime");
+export const resultRankingEl = el<HTMLOListElement>("resultRanking");
+export const againBtn = el<HTMLButtonElement>("againBtn");
+export const titleBtn = el<HTMLButtonElement>("titleBtn");
+
+// 記録・遊び方・設定
+export const recordsDialog = el<HTMLDialogElement>("recordsDialog");
+export const recordsRankingEl = el<HTMLOListElement>("recordsRanking");
+export const recordsEmptyEl = el("recordsEmpty");
+export const howtoDialog = el<HTMLDialogElement>("howtoDialog");
+export const settingsDialog = el<HTMLDialogElement>("settingsDialog");
+export const bgmSelectEl = el<HTMLSelectElement>("bgmSelect");
+export const bgmVolumeEl = el<HTMLInputElement>("bgmVolume");
+export const bgmVolumeValueEl = el("bgmVolumeValue");
+export const seVolumeEl = el<HTMLInputElement>("seVolume");
+export const seVolumeValueEl = el("seVolumeValue");
+export const patternsEl = el<HTMLInputElement>("patterns");
+export const calmEl = el<HTMLInputElement>("calm");
+export const vibrateEl = el<HTMLInputElement>("vibrate");
+export const vibrateLabelEl = el("vibrateLabel");
+export const versionEl = el("version");
