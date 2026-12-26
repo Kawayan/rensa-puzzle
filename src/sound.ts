@@ -1,152 +1,191 @@
 // Web Audio API による効果音。
-// AudioContext はこのモジュールに閉じ込め、必要なパラメータは引数で受け取る。
+// すべての音は1本のバス(音量 → コンプレッサー)を通り、連鎖で音が重なっても割れない。
 
 import {
   clearTier,
   MILESTONE_CHAIN_INTERVAL,
-  SOUND_MATCH_GAIN,
   SOUND_MATCH_ATTACK_S,
   SOUND_MATCH_DECAY_S,
-  SOUND_MATCH_DUR_S,
+  SOUND_MATCH_GAIN,
   SOUND_MATCH_NOTE_DELAY_S,
   SOUND_MATCH_PITCH_RISE,
   SOUND_VANISH_FREQ_HI,
   SOUND_VANISH_FREQ_LO,
-  SOUND_VANISH_SWEEP_S,
   SOUND_VANISH_GAIN,
-  SOUND_VANISH_DUR_S,
+  SOUND_VANISH_SWEEP_S,
 } from "./constants.js";
+import { VOLUME_STEPS, settings } from "./settings.js";
 
-let audioCtx: AudioContext | null = null;
+let ctx: AudioContext | null = null;
+let bus: GainNode | null = null;
+let gameOverBuffer: AudioBuffer | null = null;
 
-function getAudioCtx(): AudioContext {
-  if (!audioCtx) audioCtx = new AudioContext();
-  if (audioCtx.state === "suspended") void audioCtx.resume();
-  return audioCtx;
+export function audioContext(): AudioContext {
+  if (!ctx) {
+    ctx = new AudioContext({ latencyHint: "interactive" });
+    const comp = ctx.createDynamicsCompressor();
+    comp.threshold.value = -14;
+    comp.ratio.value = 6;
+    comp.attack.value = 0.002;
+    comp.release.value = 0.12;
+    bus = ctx.createGain();
+    bus.connect(comp).connect(ctx.destination);
+    applySeVolume();
+  }
+  if (ctx.state !== "running") void ctx.resume();
+  return ctx;
 }
 
-// ---- 効果音のマスター音量(0〜10段階) ----
-const SE_VOLUME_KEY = "puzzle-se-volume"; // localStorage キー
-const SE_VOLUME_STEPS = 10;               // スライダーの段階数
-const DEFAULT_SE_VOLUME_STEP = 10;        // 既定は最大(=従来の音量を維持)
-
-let seVolumeStep = loadSeVolumeStep(); // 現在の音量段階(0〜SE_VOLUME_STEPS)
-
-// localStorage から音量段階を読み込む。無効値は既定値にフォールバック。
-function loadSeVolumeStep(): number {
-  const raw = localStorage.getItem(SE_VOLUME_KEY);
-  const n = raw === null ? NaN : Number(raw);
-  if (!Number.isFinite(n)) return DEFAULT_SE_VOLUME_STEP;
-  return Math.max(0, Math.min(SE_VOLUME_STEPS, Math.round(n)));
+// ユーザー操作の中で呼び、以後の音を遅れなく鳴らせるようにする
+export function unlockAudio(): void {
+  const first = ctx === null;
+  const c = audioContext();
+  if (!first) return;
+  void fetch("sounds/gameover.mp3")
+    .then((r) => r.arrayBuffer())
+    .then((b) => c.decodeAudioData(b))
+    .then((b) => { gameOverBuffer = b; })
+    .catch(() => { /* 読めなければ合成音だけで済ませる */ });
 }
 
-// 各効果音のゲインに掛けるマスター係数(0〜1)
-function seGain(): number {
-  return seVolumeStep / SE_VOLUME_STEPS;
+export function applySeVolume(): void {
+  if (bus) bus.gain.value = settings.seVolume / VOLUME_STEPS;
 }
 
-// 現在の音量段階(0〜SE_VOLUME_STEPS)を返す。スライダーの初期値に使う。
-export function getSeVolumeStep(): number {
-  return seVolumeStep;
+interface Tone {
+  hz: number;
+  to?: number;         // 終わりの高さ(省略時は一定)
+  at?: number;         // 鳴らし始めるまでの遅れ(秒)
+  dur: number;
+  gain: number;
+  attack?: number;
+  type?: OscillatorType;
 }
 
-// 音量段階を設定して記憶する。
-export function setSeVolumeStep(step: number): void {
-  seVolumeStep = Math.max(0, Math.min(SE_VOLUME_STEPS, Math.round(step)));
-  try {
-    localStorage.setItem(SE_VOLUME_KEY, String(seVolumeStep));
-  } catch {
-    /* storage unavailable */
+function tone({ hz, to, at = 0, dur, gain, attack = 0.004, type = "sine" }: Tone): void {
+  if (settings.seVolume === 0) return;
+  const c = audioContext();
+  const t = c.currentTime + at;
+  const osc = c.createOscillator();
+  const g = c.createGain();
+  osc.type = type;
+  osc.frequency.setValueAtTime(hz, t);
+  if (to !== undefined) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
+  g.gain.setValueAtTime(0, t);
+  g.gain.linearRampToValueAtTime(gain, t + attack);
+  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+  osc.connect(g).connect(bus!);
+  osc.start(t);
+  osc.stop(t + dur + 0.02);
+}
+
+// ---- 操作 ----
+export const playGrab = (): void => tone({ hz: 520, to: 680, dur: 0.05, gain: 0.07 });
+export const playDrop = (): void => tone({ hz: 360, to: 240, dur: 0.06, gain: 0.07 });
+export const playUi = (): void => tone({ hz: 620, to: 820, dur: 0.07, gain: 0.08, type: "triangle" });
+
+// 入れ替え音。つながった枚数が増えるほど高くなり、あと何枚かが耳で分かる
+const SWAP_SCALE = [392, 440, 523, 659, 784];
+let lastSwapAt = 0;
+export function playSwap(linked: number): void {
+  const now = performance.now();
+  if (now - lastSwapAt < 28) return;
+  lastSwapAt = now;
+  tone({ hz: SWAP_SCALE[Math.min(linked, SWAP_SCALE.length) - 1]!, dur: 0.055, gain: 0.06, type: "triangle" });
+}
+
+// ---- 進行 ----
+// 5個以上つながった時: 明るいアルペジオ。
+// MILESTONE_CHAIN_INTERVAL チェーンごとに和音と音色を切り替え、tier内は最大30%の音程上昇に抑える。
+const MATCH_TIERS: { freqs: readonly number[]; type: OscillatorType }[] = [
+  { freqs: [523, 659, 784], type: "triangle" }, // C major  (やわらかい)
+  { freqs: [349, 440, 523], type: "sine" },     // F major  (まろやか・低め)
+  { freqs: [392, 494, 587], type: "triangle" }, // G major  (明るい)
+  { freqs: [440, 554, 659], type: "sine" },     // A major  (きらびやか)
+];
+export function playMatch(chain: number): void {
+  const tier = MATCH_TIERS[Math.floor(chain / MILESTONE_CHAIN_INTERVAL) % MATCH_TIERS.length]!;
+  const pitch = 1 + ((chain % MILESTONE_CHAIN_INTERVAL) / MILESTONE_CHAIN_INTERVAL) * SOUND_MATCH_PITCH_RISE;
+  tier.freqs.forEach((hz, i) => {
+    tone({
+      hz: hz * pitch,
+      at: i * SOUND_MATCH_NOTE_DELAY_S,
+      dur: SOUND_MATCH_DECAY_S,
+      gain: SOUND_MATCH_GAIN,
+      attack: SOUND_MATCH_ATTACK_S,
+      type: tier.type,
+    });
+  });
+}
+
+// パネル消失時: 高音から低音へのすっきりしたスウィープに、泡のはじける音を添える。
+// 連鎖が伸びると全体の音程が上がり、重なる和音も厚くなる
+const VANISH_VOICES: readonly { pitch: number; chord: readonly number[]; gain: number }[] = [
+  { pitch: 1, chord: [], gain: 0 },
+  { pitch: 2 ** (2 / 12), chord: [7, 12], gain: 0.055 },
+  { pitch: 2 ** (4 / 12), chord: [0, 7, 12], gain: 0.054 },
+  { pitch: 2 ** (7 / 12), chord: [0, 4, 7, 12], gain: 0.049 },
+];
+export function playVanish(count: number, chain: number): void {
+  const tier = clearTier(chain);
+  const { pitch, chord, gain } = VANISH_VOICES[tier]!;
+  tone({
+    hz: SOUND_VANISH_FREQ_HI * pitch,
+    to: SOUND_VANISH_FREQ_LO * pitch,
+    dur: SOUND_VANISH_SWEEP_S,
+    gain: SOUND_VANISH_GAIN,
+    type: tier >= 2 ? "triangle" : "sine",
+  });
+  chord.forEach((semitones, i) => {
+    tone({
+      hz: 440 * pitch * 2 ** (semitones / 12),
+      at: 0.035 + i * 0.039,
+      dur: 0.22 + tier * 0.025,
+      gain,
+      attack: 0.012,
+      type: i === 0 && tier >= 2 ? "triangle" : "sine",
+    });
+  });
+  for (let i = 0; i < Math.min(6, Math.ceil(count / 2)); i++) {
+    const hz = 900 + Math.random() * 900;
+    tone({ hz, to: hz * 1.7, at: 0.02 + Math.random() * 0.14, dur: 0.035, gain: 0.05 });
   }
 }
 
-// 5個以上つながった時: 明るいアルペジオ。
-// MILESTONE_CHAIN_INTERVAL チェーンごとに和音と音色を切り替え、tier内は最大30%の音程上昇に抑える。
-export function playMatchSound(chain: number): void {
-  if (seVolumeStep === 0) return; // 消音時は鳴らさない
-  const g = seGain();
-  const ctx = getAudioCtx();
-  const t = ctx.currentTime;
+export const playLand = (): void => tone({ hz: 150, to: 70, dur: 0.07, gain: 0.12 });
 
-  const tier = Math.floor(chain / MILESTONE_CHAIN_INTERVAL);
-  const withinTier = chain % MILESTONE_CHAIN_INTERVAL;
-  const pitchMult = 1 + (withinTier / MILESTONE_CHAIN_INTERVAL) * SOUND_MATCH_PITCH_RISE;
-
-  const tiers: { freqs: [number, number, number]; type: OscillatorType }[] = [
-    { freqs: [523, 659, 784], type: "triangle" }, // C major  (やわらかい)
-    { freqs: [349, 440, 523], type: "sine" },     // F major  (まろやか・低め)
-    { freqs: [392, 494, 587], type: "triangle" }, // G major  (明るい)
-    { freqs: [440, 554, 659], type: "sine" },     // A major  (きらびやか)
-  ];
-  const { freqs, type } = tiers[tier % tiers.length]!;
-
-  freqs.forEach((hz, i) => {
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.value = hz * pitchMult;
-    const nd = i * SOUND_MATCH_NOTE_DELAY_S;
-    gain.gain.setValueAtTime(0, t + nd);
-    gain.gain.linearRampToValueAtTime(SOUND_MATCH_GAIN * g, t + nd + SOUND_MATCH_ATTACK_S);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + nd + SOUND_MATCH_DECAY_S);
-    osc.connect(gain);
-    gain.connect(ctx.destination);
-    osc.start(t + nd);
-    osc.stop(t + nd + SOUND_MATCH_DUR_S);
-  });
+export function playMilestone(): void {
+  [523, 659, 784, 1047, 1319].forEach((hz, i) =>
+    tone({ hz, at: i * 0.06, dur: 0.4, gain: 0.13, type: "triangle" }));
 }
 
-// ゲームオーバー時: sounds/gameover.mp3 を再生する
-export function playGameOverSound(): void {
-  if (seVolumeStep === 0) return; // 消音時は鳴らさない
-  const audio = new Audio("sounds/gameover.mp3");
-  audio.volume = seGain();
-  void audio.play().catch(() => { /* 再生できない場合は無視 */ });
+// 残り時間が少ない時の鼓動
+export function playHeartbeat(): void {
+  tone({ hz: 95, to: 55, dur: 0.12, gain: 0.3 });
+  tone({ hz: 80, to: 48, at: 0.14, dur: 0.12, gain: 0.2 });
 }
 
-const clearVoicings = [
-  { tuning: 1, intervals: [], noteGain: 0 },
-  { tuning: 2 ** (2 / 12), intervals: [7, 12], noteGain: .055 },
-  { tuning: 2 ** (4 / 12), intervals: [0, 7, 12], noteGain: .054 },
-  { tuning: 2 ** (7 / 12), intervals: [0, 4, 7, 12], noteGain: .049 },
-] as const;
+export const playCount = (): void => tone({ hz: 440, dur: 0.12, gain: 0.12, type: "triangle" });
 
-// 消去音の輪郭を保ちながら、連鎖が伸びると上昇する和音を重ねる。
-export function playVanishSound(chain: number): void {
-  if (seVolumeStep === 0) return; // 消音時は鳴らさない
-  const ctx = getAudioCtx();
-  const t = ctx.currentTime;
-  const tier = clearTier(chain);
-  const { tuning, intervals, noteGain } = clearVoicings[tier];
-  const volume = seGain();
-  const osc = ctx.createOscillator();
-  const gain = ctx.createGain();
-  osc.type = tier >= 2 ? "triangle" : "sine";
-  osc.frequency.setValueAtTime(SOUND_VANISH_FREQ_HI * tuning, t);
-  osc.frequency.exponentialRampToValueAtTime(SOUND_VANISH_FREQ_LO * tuning, t + SOUND_VANISH_SWEEP_S);
-  gain.gain.setValueAtTime(0, t);
-  gain.gain.linearRampToValueAtTime(SOUND_VANISH_GAIN * volume, t + .005);
-  gain.gain.exponentialRampToValueAtTime(.001 * volume, t + SOUND_VANISH_SWEEP_S);
-  gain.gain.linearRampToValueAtTime(0, t + SOUND_VANISH_DUR_S);
-  osc.connect(gain);
-  gain.connect(ctx.destination);
-  osc.start(t);
-  osc.stop(t + SOUND_VANISH_DUR_S);
+export function playStart(): void {
+  tone({ hz: 523, dur: 0.14, gain: 0.13, type: "triangle" });
+  tone({ hz: 784, at: 0.08, dur: 0.3, gain: 0.15, type: "triangle" });
+}
 
-  intervals.forEach((semitones, i) => {
-    const note = ctx.createOscillator();
-    const envelope = ctx.createGain();
-    const start = t + .035 + i * .039;
-    const end = start + .22 + tier * .025;
-    note.type = i === 0 && tier >= 2 ? "triangle" : "sine";
-    note.frequency.value = 440 * tuning * 2 ** (semitones / 12);
-    envelope.gain.setValueAtTime(0, start);
-    envelope.gain.linearRampToValueAtTime(noteGain * volume, start + .012);
-    envelope.gain.exponentialRampToValueAtTime(.001 * volume, end - .015);
-    envelope.gain.linearRampToValueAtTime(0, end);
-    note.connect(envelope);
-    envelope.connect(ctx.destination);
-    note.start(start);
-    note.stop(end);
-  });
+export function playGameOver(): void {
+  if (settings.seVolume === 0) return;
+  const c = audioContext();
+  if (gameOverBuffer) {
+    const src = c.createBufferSource();
+    src.buffer = gameOverBuffer;
+    src.connect(bus!);
+    src.start();
+  } else {
+    [392, 330, 262].forEach((hz, i) => tone({ hz, at: i * 0.18, dur: 0.4, gain: 0.16, type: "triangle" }));
+  }
+}
+
+export function playRecord(): void {
+  [659, 784, 1047, 784, 1047, 1319].forEach((hz, i) =>
+    tone({ hz, at: i * 0.09, dur: 0.3, gain: 0.12, type: "triangle" }));
 }

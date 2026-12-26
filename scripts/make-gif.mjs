@@ -54,6 +54,9 @@ const MIME = {
   '.html': 'text/html; charset=utf-8',
   '.css' : 'text/css',
   '.js'  : 'application/javascript; charset=utf-8',
+  '.json': 'application/json',
+  '.svg' : 'image/svg+xml',
+  '.png' : 'image/png',
 };
 
 async function startServer() {
@@ -79,27 +82,21 @@ async function startServer() {
 
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
-/** ボード上の (row, col) セルの中心座標を返す */
-function cellXY(boardBox, row, col, cellSize, gap) {
-  return {
-    x: boardBox.x + gap + col * (cellSize + gap) + cellSize / 2,
-    y: boardBox.y + gap + row * (cellSize + gap) + cellSize / 2,
-  };
-}
-
 /**
  * セルのリストを順にたどるドラッグ操作
  * path: { r, c }[] の配列
  * stepMs: 各セル間の待機時間（ms）
  */
-async function drag(page, boardBox, cellSize, gap, path, stepMs = 120) {
-  const c     = (r, col) => cellXY(boardBox, r, col, cellSize, gap);
-  const start = c(path[0].r, path[0].c);
-  await page.mouse.move(start.x, start.y);
+async function drag(page, path, stepMs = 120) {
+  // マスの中心の座標はゲーム側に尋ねる(寸法の計算をここに重複させない)
+  const points = await page.evaluate(async (cells) => {
+    const { view } = await import('/dist/app.js');
+    return cells.map(({ r, c }) => view.cellOnScreen(r, c));
+  }, path);
+  await page.mouse.move(points[0].x, points[0].y);
   await page.mouse.down();
-  for (let i = 1; i < path.length; i++) {
+  for (const pos of points.slice(1)) {
     await sleep(stepMs);
-    const pos = c(path[i].r, path[i].c);
     await page.mouse.move(pos.x, pos.y, { steps: 4 });
   }
   await sleep(80);
@@ -122,40 +119,36 @@ async function main() {
   });
   const page = await context.newPage();
 
-  // seed 固定の場合、ページ読み込み前に Math.random を差し替える
-  if (fixedSeed !== null) {
-    console.log(`  seed: 0x${fixedSeed.toString(16).toUpperCase().padStart(8, '0')} (固定)`);
-    await page.addInitScript((seed) => {
-      // xorshift32 で Math.random を置き換え → ゲームの seed 生成が決定的になる
-      let s = seed;
-      Math.random = () => {
-        s ^= s << 13; s ^= s >> 17; s ^= s << 5;
-        return (s >>> 0) / 0x100000000;
-      };
-    }, fixedSeed);
-  }
-
   await page.goto(`http://127.0.0.1:${PORT}/`);
-  await page.waitForSelector('#board .panel');
+  await page.waitForSelector('body[data-screen="title"]');
   await sleep(700); // 初期描画を待つ
 
-  // ボードの位置・セルサイズを取得
-  const boardBox = await page.locator('#board').boundingBox();
-  const panelBox = await page.locator('#board .panel').first().boundingBox();
-  const cellSize = Math.round(panelBox.width);
-  const gap      = 4;
-  console.log(`  board pos=(${boardBox.x.toFixed(0)}, ${boardBox.y.toFixed(0)}) cell=${cellSize}px`);
+  // スタートを押す。seed 固定の場合は、ゲームが最初に引く乱数(=シード)だけを差し替える
+  if (fixedSeed !== null) {
+    console.log(`  seed: 0x${fixedSeed.toString(16).toUpperCase().padStart(8, '0')} (固定)`);
+  }
+  await page.evaluate((seed) => {
+    if (seed !== null) {
+      const original = Math.random;
+      Math.random = () => {
+        Math.random = original;
+        return seed / 0x100000000;
+      };
+    }
+    document.getElementById('startBtn').click();
+  }, fixedSeed);
+  await page.waitForSelector('body[data-screen="play"]');
 
   // ================================================================
   // ゲームプレイシナリオ (合計 ≈ 5.5 秒)
   //
-  // resolveMatches() はドラッグ中にも呼ばれるため、長いスイープで
+  // つながりの判定はドラッグ中にも行われるため、長いスイープで
   // 同色 5 個以上の連結が生まれやすく、フェードアニメが映える。
   // ================================================================
 
   // Move 1: row=4 を左端から右端へ横断 (≈ 1.0s)
   console.log('  move 1: row=4 横断 →');
-  await drag(page, boardBox, cellSize, gap, [
+  await drag(page, [
     { r: 4, c: 0 }, { r: 4, c: 1 }, { r: 4, c: 2 }, { r: 4, c: 3 },
     { r: 4, c: 4 }, { r: 4, c: 5 }, { r: 4, c: 6 }, { r: 4, c: 7 },
   ]);
@@ -163,7 +156,7 @@ async function main() {
 
   // Move 2: col=2 を上端から下端へ縦断 (≈ 1.0s)
   console.log('  move 2: col=2 縦断 ↓');
-  await drag(page, boardBox, cellSize, gap, [
+  await drag(page, [
     { r: 0, c: 2 }, { r: 1, c: 2 }, { r: 2, c: 2 }, { r: 3, c: 2 },
     { r: 4, c: 2 }, { r: 5, c: 2 }, { r: 6, c: 2 }, { r: 7, c: 2 },
   ]);
@@ -171,7 +164,7 @@ async function main() {
 
   // Move 3: row=1 を右端から中央へ折り返し (≈ 0.6s)
   console.log('  move 3: row=1 右→中 ←');
-  await drag(page, boardBox, cellSize, gap, [
+  await drag(page, [
     { r: 1, c: 7 }, { r: 1, c: 6 }, { r: 1, c: 5 },
     { r: 1, c: 4 }, { r: 1, c: 3 },
   ]);

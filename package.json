@@ -4,10 +4,9 @@
   "description": "7x7 color panel puzzle game",
   "license": "MIT",
   "author": "Kawayan",
-  "type": "commonjs",
   "main": "app.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "npm run build && node --test test/*.test.mjs",
     "build": "node scripts/gen-bgm-list.mjs && tsc",
     "watch": "tsc -w",
     "start": "lite-server",

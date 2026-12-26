@@ -1,140 +1,190 @@
 <!doctype html>
 <html lang="ja">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#0a1014">
-  <link rel="stylesheet" href="style.css">
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
   <title>RENSA!</title>
+  <meta name="description" content="同じ色を5個以上つなげて消す、連鎖パズル。ブラウザですぐ遊べます。" />
+  <meta name="theme-color" content="#eef7fb" />
+  <meta name="apple-mobile-web-app-title" content="RENSA!" />
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+  <link rel="apple-touch-icon" href="icons/icon-180.png" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="stylesheet" href="style.css" />
 </head>
-<body>
-  <div id="game-shell">
-    <header class="masthead">
-      <h1 class="wordmark"><span class="brand-mark" aria-hidden="true"></span>RENSA<span class="accent">!</span></h1>
-      <button class="secondary-button" id="resetBtn" type="button">メニュー</button>
-    </header>
-
-    <main class="game-layout">
-      <section class="dashboard" aria-label="プレイ状況">
-        <div id="controls">
-          <div class="score-card">
-            <div class="stat-wrapper">
-              <div class="stat-label">SCORE</div>
-              <div id="score">0</div>
-            </div>
-            <div class="stat-wrapper">
-              <div class="stat-label">HIGH SCORE</div>
-              <div id="high-score">0</div>
-              <div class="new-record" id="new-record" role="status"></div>
-            </div>
-          </div>
-          <div class="stats-grid">
-            <div class="stat-wrapper chain-card"><div class="stat-label">CHAIN</div><div id="chain">0</div></div>
-            <div class="stat-wrapper"><div class="stat-label">MAX CHAIN</div><div id="maxchain">0</div></div>
-            <div class="stat-wrapper"><div class="stat-label">LEVEL</div><div id="level">1</div></div>
-            <div class="stat-wrapper"><div class="stat-label">PLAY TIME</div><div id="playtime">0<small>s</small></div></div>
-          </div>
-        </div>
-        <div class="instructions">
-          <h2>遊び方</h2>
-          <p>パネルをドラッグして、同じ色を上下左右に<strong>5枚以上</strong>つなげます。</p>
-          <p>つなげると残り時間が回復します。消えかけの組に同じ色を足すと、消えるまでの時間がリセットされます。</p>
-          <p class="keyboard-hint">矢印キーで移動、スペースで持つ・離す<br>Escで一時停止</p>
-        </div>
-      </section>
-
-      <section class="stage" aria-label="ゲーム盤面">
-        <div class="timer" id="timer">
-          <div class="timer-heading">
-            <span class="stat-label" id="timer-label">TIME LEFT</span>
-            <span class="timer-value"><span id="timebar-text">30</span><small>s</small></span>
-          </div>
-          <div id="timebar" role="progressbar" aria-labelledby="timer-label" aria-valuemin="0" aria-valuemax="30" aria-valuenow="30">
-            <div id="timebar-fill"></div>
-          </div>
-        </div>
-        <div class="board-frame">
-          <div class="preview-heading"><span class="stat-label">NEXT</span></div>
-          <div id="preview" aria-label="次に落ちるパネル"></div>
-          <div class="board-well">
-            <div id="board" tabindex="0" aria-label="8×8のパズル盤面" aria-describedby="board-keys"></div>
-            <div id="board-effects" aria-hidden="true"></div>
-          </div>
-        </div>
-        <div class="game-details">
-          <span>SEED <span id="seed-display">--------</span></span>
-          <span id="version"></span>
-        </div>
-      </section>
-      <p id="board-keys" class="visually-hidden">矢印キーで移動。スペースまたは Enter でパネルを持つ、または離します。Escで一時停止します。</p>
-    </main>
-    <div id="chain-milestone" aria-live="polite"></div>
+<body data-screen="title">
+  <!-- 背景の水位は残り時間を表す -->
+  <div class="sea" id="sea" aria-hidden="true">
+    <div class="wave wave-back"></div>
+    <div class="wave wave-front"></div>
   </div>
 
-  <dialog id="startscreen" aria-labelledby="start-title">
-    <div class="start-card">
-      <div class="start-deco" aria-hidden="true">
-        <span class="sp color-red"></span>
-        <span class="sp color-blue"></span>
-        <span class="sp color-green"></span>
-        <span class="sp color-yellow"></span>
-        <span class="sp color-purple"></span>
+  <main class="stage">
+    <div class="intro">
+      <header class="title">
+        <h1><canvas id="logo" aria-hidden="true"></canvas><span class="sr-only">RENSA!</span></h1>
+        <p id="titleBest"></p>
+      </header>
+  
+      <nav class="menu" aria-label="メニュー">
+        <button type="button" class="btn btn-main" id="startBtn">スタート</button>
+        <div class="menu-sub">
+          <button type="button" class="btn" id="howtoBtn">遊び方</button>
+          <button type="button" class="btn" id="recordsBtn">記録</button>
+          <button type="button" class="btn" id="settingsBtn">設定</button>
+        </div>
+      </nav>
+    </div>
+
+    <!-- 横画面のタイトルで右側に出す。記録があればベスト10、なければ遊び方 -->
+    <aside class="notes" id="notes">
+      <div id="notesRanking">
+        <h2>ベスト10</h2>
+        <ol class="ranking" id="titleRanking"></ol>
       </div>
-      <h2 class="start-logo" id="start-title">RENSA<span class="accent">!</span></h2>
-      <p class="start-desc" id="start-description">同じ色を上下左右に5枚以上つなげよう。</p>
-      <p class="start-desc" id="pause-description" hidden>一時停止中</p>
-      <button class="primary-button" id="startBtn" type="button" autofocus><span id="start-button-label">スタート</span> <span class="button-arrow" aria-hidden="true">→</span></button>
-      <button class="secondary-button menu-restart" id="menu-restart" type="button" hidden>最初からやり直す</button>
-      <section class="settings" aria-labelledby="settings-title">
-        <h3 id="settings-title">サウンドと表示</h3>
-        <div class="settings-row">
-          <label for="bgm-select">BGM</label>
-          <select id="bgm-select"></select>
-        </div>
-        <div class="settings-row slider-row">
-          <label for="bgm-volume">BGM音量</label>
-          <input type="range" id="bgm-volume" min="0" max="10" step="1" value="4">
-          <span id="bgm-volume-value" aria-hidden="true">4</span>
-        </div>
-        <div class="settings-row slider-row">
-          <label for="se-volume">効果音</label>
-          <input type="range" id="se-volume" min="0" max="10" step="1" value="10">
-          <span id="se-volume-value" aria-hidden="true">10</span>
-        </div>
-        <div class="settings-row">
-          <label for="pattern-toggle">パネルの模様</label>
-          <input type="checkbox" id="pattern-toggle" checked>
-        </div>
-      </section>
+      <div id="notesRules">
+        <h2>遊び方</h2>
+        <ul>
+          <li>パネルをドラッグして、同じ色を5個以上つなげると消えます。</li>
+          <li>色が抜けきる前に次をつなぐと連鎖。点数の倍率が上がります。</li>
+          <li>つなぐたびに残り時間が少し戻ります。</li>
+        </ul>
+      </div>
+    </aside>
+
+    <section class="score hud" aria-label="スコア">
+      <span class="label">スコア</span>
+      <span class="score-value" id="score">0</span>
+      <span class="score-best" id="best"></span>
+    </section>
+
+    <section class="chain hud" id="chain" aria-label="連鎖">
+      <span class="chain-count"><b id="chainCount">0</b><span>連鎖</span></span>
+      <span class="chain-life"><i id="chainLife"></i></span>
+    </section>
+
+    <dl class="meta hud">
+      <div><dt>レベル</dt><dd id="level">1</dd></div>
+      <div><dt>時間</dt><dd id="playtime">0:00</dd></div>
+      <div><dt>最大連鎖</dt><dd id="maxchain">0</dd></div>
+    </dl>
+
+    <button type="button" class="pause hud" id="pauseBtn" aria-label="一時停止">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8.5 6v12M15.5 6v12" /></svg>
+    </button>
+
+    <div class="timebar hud" id="timebar" role="img" aria-label="残り時間">
+      <div class="timebar-gain" id="timebarGain"></div>
+      <div class="timebar-fill" id="timebarFill"></div>
+      <span class="timebar-text" id="timebarText">30</span>
+      <span class="timebar-plus" id="timebarPlus" aria-hidden="true"></span>
+    </div>
+
+    <div class="field" id="field" tabindex="0" role="application"
+      aria-label="パズル盤面。矢印キーで移動、スペースキーでつかむ・離す、Pキーで一時停止">
+      <canvas id="board" aria-hidden="true"></canvas>
+      <div class="ready" id="ready" aria-hidden="true"></div>
+    </div>
+
+    <p class="keys hud">
+      <span><kbd>矢印</kbd>移動</span>
+      <span><kbd>スペース</kbd>つかむ・離す</span>
+      <span><kbd>P</kbd>一時停止</span>
+    </p>
+  </main>
+
+  <dialog class="sheet" id="pauseDialog" aria-labelledby="pauseTitle">
+    <h2 id="pauseTitle">一時停止中</h2>
+    <div class="stack">
+      <button type="button" class="btn btn-main" id="resumeBtn" autofocus>つづける</button>
+      <button type="button" class="btn" id="retryBtn">最初からやり直す</button>
+      <button type="button" class="btn" id="pauseSettingsBtn">設定</button>
+      <button type="button" class="btn" id="quitBtn">タイトルへ戻る</button>
     </div>
   </dialog>
 
-  <dialog id="restart-confirmation" role="alertdialog" aria-labelledby="restart-confirmation-title" aria-describedby="restart-confirmation-description">
-    <div class="restart-card">
-      <h2 id="restart-confirmation-title">最初からやり直しますか？</h2>
-      <p id="restart-confirmation-description">今のプレイを終了し、新しい盤面で始めます。</p>
-      <form class="restart-actions" method="dialog">
-        <button class="secondary-button" type="submit" autofocus>キャンセル</button>
-        <button class="secondary-button restart-confirm-button" id="confirm-restart" type="button">やり直す</button>
-      </form>
+  <dialog class="sheet" id="confirmDialog" role="alertdialog" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <h2 id="confirmTitle"></h2>
+    <p class="confirm-text" id="confirmText"></p>
+    <div class="row">
+      <button type="button" class="btn" id="confirmCancelBtn" autofocus>キャンセル</button>
+      <button type="button" class="btn btn-main" id="confirmOkBtn"></button>
     </div>
   </dialog>
 
-  <dialog id="gameover" aria-labelledby="result-title">
-    <div class="gameover-card">
-      <h2 class="gameover-title" id="result-title">タイムアップ</h2>
-      <div class="result-stats">
-        <div><div class="stat-label">SCORE</div><div class="result-score" id="finalScore">0</div></div>
-        <div><div class="stat-label">MAX CHAIN</div><div id="finalChain">0</div></div>
-      </div>
-      <div class="score-ranking">
-        <h3 class="stat-label">BEST 10</h3>
-        <ol id="scoreList"></ol>
-      </div>
-      <button class="primary-button" id="restartBtn" type="button" autofocus>もう一度 <span class="button-arrow" aria-hidden="true">→</span></button>
-      <button class="secondary-button result-menu" id="result-menu" type="button">メニュー</button>
+  <dialog class="sheet" id="resultDialog" aria-labelledby="resultTitle">
+    <h2 id="resultTitle">タイムアップ</h2>
+    <p class="result-score"><span id="finalScore">0</span><small>点</small></p>
+    <dl class="result-stats">
+      <div><dt>最大連鎖</dt><dd id="finalChain"></dd></div>
+      <div><dt>消した数</dt><dd id="finalCleared"></dd></div>
+      <div><dt>レベル</dt><dd id="finalLevel"></dd></div>
+      <div><dt>時間</dt><dd id="finalTime"></dd></div>
+    </dl>
+    <ol class="ranking" id="resultRanking" aria-label="ベスト10"></ol>
+    <div class="row">
+      <button type="button" class="btn" id="titleBtn">タイトルへ</button>
+      <button type="button" class="btn btn-main" id="againBtn" autofocus>もう一度</button>
     </div>
   </dialog>
+
+  <dialog class="sheet" id="recordsDialog" aria-labelledby="recordsTitle">
+    <h2 id="recordsTitle">ベスト10</h2>
+    <ol class="ranking" id="recordsRanking"></ol>
+    <p class="empty" id="recordsEmpty">まだ記録がありません。1回遊ぶとここに残ります。</p>
+    <div class="row"><button type="button" class="btn" data-close autofocus>閉じる</button></div>
+  </dialog>
+
+  <dialog class="sheet" id="howtoDialog" aria-labelledby="howtoTitle">
+    <h2 id="howtoTitle">遊び方</h2>
+    <ul class="rules">
+      <li>
+        <canvas data-rule="link" aria-hidden="true"></canvas>
+        <p><strong>5個つなぐと消える</strong>パネルをドラッグして動かし、同じ色を上下左右に5個以上つなげます。通った場所のパネルとは順に入れ替わります。</p>
+      </li>
+      <li>
+        <canvas data-rule="refill" aria-hidden="true"></canvas>
+        <p><strong>継ぎ足して引きのばす</strong>色が抜けきる前に同じ色をつなぐと、かたまり全体の色が満タンに戻ります。</p>
+      </li>
+      <li>
+        <canvas data-rule="chain" aria-hidden="true"></canvas>
+        <p><strong>途切れなければ連鎖</strong>どれかの色が抜けている間に次をつなぐと連鎖になり、1枚あたりの点が2倍、3倍と増えます。</p>
+      </li>
+      <li>
+        <canvas data-rule="time" aria-hidden="true"></canvas>
+        <p><strong>つなぐと時間が戻る</strong>1枚につき0.5秒回復します。時間が減る速さは5秒ごとに少しずつ上がります。</p>
+      </li>
+    </ul>
+    <div class="row"><button type="button" class="btn" data-close autofocus>閉じる</button></div>
+  </dialog>
+
+  <dialog class="sheet" id="settingsDialog" aria-labelledby="settingsTitle">
+    <h2 id="settingsTitle">設定</h2>
+    <div class="form">
+      <label for="bgmSelect">BGM</label>
+      <select id="bgmSelect"></select>
+
+      <label for="bgmVolume">BGMの音量</label>
+      <span class="slider"><input type="range" id="bgmVolume" min="0" max="10" step="1" /><output id="bgmVolumeValue" for="bgmVolume"></output></span>
+
+      <label for="seVolume">効果音の音量</label>
+      <span class="slider"><input type="range" id="seVolume" min="0" max="10" step="1" /><output id="seVolumeValue" for="seVolume"></output></span>
+
+      <label for="patterns">パネルの模様</label>
+      <input type="checkbox" role="switch" id="patterns" />
+
+      <label for="calm">控えめな演出</label>
+      <input type="checkbox" role="switch" id="calm" />
+
+      <label for="vibrate" id="vibrateLabel">振動</label>
+      <input type="checkbox" role="switch" id="vibrate" />
+    </div>
+    <div class="row"><button type="button" class="btn" data-close autofocus>閉じる</button></div>
+    <p class="version" id="version"></p>
+  </dialog>
+
+  <div class="sr-only" id="announce" aria-live="polite"></div>
+  <noscript>このゲームを遊ぶには JavaScript を有効にしてください。</noscript>
 
   <script type="module" src="dist/app.js"></script>
 </body>
