@@ -218,6 +218,16 @@ test("保存できなかった設定をその場で反映し、復旧後はま�
   await page.tap("#settingsBtn");
   assert.ok(await warning.isVisible());
   assert.equal(await page.inputValue('input[name="seTheme"]:checked'), "wood");
+  await page.setViewportSize({ width: 360, height: 300 });
+  await page.tap("#calm");
+  assert.ok(await page.evaluate(() => {
+    const box = (selector) => document.querySelector(selector).getBoundingClientRect();
+    const warning = box("#settingsWarning");
+    const close = box("#settingsDialog button");
+    return box("#calm").bottom <= warning.top && warning.bottom <= close.top && close.bottom <= innerHeight;
+  }));
+  await page.tap("#settingsDialog button");
+  await page.tap("#settingsBtn");
   await page.evaluate(() => window.restoreWrites());
   await page.tap("#patterns");
   assert.ok(await warning.isHidden());
