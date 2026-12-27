@@ -119,6 +119,96 @@ test("開始直後はメニューが無効になり、終了音の取得に失�
   assert.ok(await page.isVisible("#againBtn"));
 });
 
+test("効果音はタップと矢印キーで試聴でき、音量0や一時停止中の変更を保存する", async (t) => {
+  const page = await open(t, 320, 568);
+  const radio = (name) => page.locator('input[name="seTheme"][value="' + name + '"]');
+  const selected = () => page.inputValue('input[name="seTheme"]:checked');
+  const played = () => page.evaluate(() => window.starts);
+  await page.tap("#settingsBtn");
+  assert.equal(await selected(), "aqua");
+  assert.ok(await page.locator("#settingsDialog").evaluate((d) => d.scrollWidth <= d.clientWidth));
+  await page.evaluate(() => {
+    window.starts = 0;
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.starts++;
+      return start.apply(this, args);
+    };
+  });
+  await radio("crystal").tap();
+  const one = await played();
+  assert.ok(one > 0);
+  await radio("crystal").tap();
+  assert.equal(await played(), one * 2);
+  await radio("crystal").focus();
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await selected(), "wood");
+  assert.equal(await played(), one * 3);
+  await page.focus("#seVolume");
+  await page.keyboard.press("Home");
+  assert.equal(await page.textContent("#seHint"), "消音中");
+  await radio("retro").tap();
+  assert.equal(await played(), one * 3);
+  await page.reload();
+  await page.tap("#settingsBtn");
+  assert.equal(await selected(), "retro");
+  assert.equal(await page.inputValue("#seVolume"), "0");
+  await page.keyboard.press("Escape");
+  await start(page);
+  await page.keyboard.press("p");
+  await page.tap("#pauseSettingsBtn");
+  await page.focus("#seVolume");
+  await page.keyboard.press("End");
+  await radio("aqua").tap();
+  await page.keyboard.press("Escape");
+  await screen(page, "pause");
+  assert.ok(await page.evaluate(() => window.track.paused));
+  assert.equal(await page.evaluate(() => localStorage.getItem("puzzle-se-theme")), "aqua");
+});
+
+test("4種類の試聴音はステレオで、連鎖と節目が重なっても音割れしない", async (t) => {
+  const page = await open(t);
+  const levels = await page.evaluate(async () => {
+    const { settings } = await import("./dist/settings.js");
+    const measurements = [];
+    for (const radio of document.querySelectorAll('input[name="seTheme"]')) {
+      settings.seTheme = radio.value;
+      // 実際の音声グラフの出力を、スピーカーに送らずに検査する。
+      const ctx = new OfflineAudioContext(2, 96000, 48000);
+      ctx.resume = async () => {};
+      window.AudioContext = class { constructor() { return ctx; } };
+      const sound = await import("./dist/sound.js?render=" + radio.value);
+      sound.previewTheme();
+      const next = ctx.suspend(1.1);
+      const rendered = ctx.startRendering();
+      await next;
+      sound.playMatch(49, -0.45);
+      sound.playVanish(18, 50, 0.45);
+      sound.playMilestone();
+      sound.playLand();
+      await OfflineAudioContext.prototype.resume.call(ctx);
+      const audio = await rendered;
+      const left = audio.getChannelData(0);
+      const right = audio.getChannelData(1);
+      let peak = 0, stereo = 0, power = 0;
+      for (let i = 0; i < left.length; i++) {
+        peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+        if (i < 48000) {
+          stereo += (left[i] - right[i]) ** 2;
+          power += left[i] ** 2 + right[i] ** 2;
+        }
+      }
+      measurements.push({ peak, stereo, power });
+    }
+    return measurements;
+  });
+  assert.equal(levels.length, 4);
+  for (const { peak, stereo, power } of levels) {
+    assert.ok(peak > 0 && peak < 1);
+    assert.ok(power > 0 && stereo / power > 0.01);
+  }
+});
+
 test("Escは1回で停止。設定の閉じ方にかかわらずBGMの試聴が止まり、選曲は残る", async (t) => {
   const page = await open(t, 1280, 720);
   await page.click("#settingsBtn");

@@ -173,6 +173,86 @@
       <label for="bgmVolume">BGMの音量</label>
       <span class="slider"><input type="range" id="bgmVolume" min="0" max="10" step="1" /><output id="bgmVolumeValue" for="bgmVolume"></output></span>
 
+      <fieldset class="se-themes" aria-labelledby="seTitle" aria-describedby="seHint">
+        <legend><span id="seTitle">効果音</span><span id="seHint">選んで試聴</span></legend>
+        <div class="se-choices">
+          <label>
+            <input type="radio" name="seTheme" value="aqua" checked />
+            <span>
+              <svg viewBox="0 0 48 44" aria-hidden="true">
+                <defs>
+                  <linearGradient id="drop" x2="0" y2="1">
+                    <stop stop-color="#65e3f8"/><stop offset="1" stop-color="#087fd6"/>
+                  </linearGradient>
+                </defs>
+                <path d="M23 3C21 7 9 19 9 27a14 14 0 0 0 28 0C37 19 25 7 23 3Z" fill="url(#drop)" stroke="#0969ad" stroke-width="1.8"/>
+                <path d="M13 32Q24 42 34 27Q33 36 25 38Q17 39 13 32Z" fill="#43d9fd"/>
+                <path d="M15 26q0-3 4-8" fill="none" stroke="white" stroke-width="3.5" stroke-linecap="round"/>
+                <g fill="#94ecff" stroke="#159ccb" stroke-width="1.4">
+                  <circle cx="8" cy="12" r="4.3"/><circle cx="42" cy="25" r="3.2"/>
+                </g>
+                <path d="M6 11l1-1m34 14h.5" stroke="white" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              アクア
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="seTheme" value="crystal" />
+            <span>
+              <svg viewBox="0 0 48 44" aria-hidden="true">
+                <path d="M3 18 12 8h23l10 10-21 22Z" fill="#9560ed"/>
+                <path d="M3 18 12 8l3 10Zm12 0 9-10 9 10Z" fill="#ecdfff"/>
+                <path d="M12 8h23l-2 10-9-10-9 10Z" fill="#ba94ff"/>
+                <path d="M3 18h12l9 22Z" fill="#c3a1ff"/>
+                <path d="M33 18h12L24 40Z" fill="#6539bc"/>
+                <path d="M3 18h42M12 8l3 10 9 22 9-22 2-10M15 18l9-10 9 10" fill="none" stroke="#fff" stroke-linejoin="round"/>
+                <path d="M3 18 12 8h23l10 10-21 22Z" fill="none" stroke="#5b33a3" stroke-width="1.8" stroke-linejoin="round"/>
+                <path d="M9 1q0 6 6 6-6 0-6 6 0-6-6-6 6 0 6-6m30 26q0 5 5 5-5 0-5 5 0-5-5-5 5 0 5-5" fill="#fff" stroke="#8956de"/>
+              </svg>
+              クリスタル
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="seTheme" value="wood" />
+            <span>
+              <svg viewBox="0 0 48 44" aria-hidden="true">
+                <g transform="rotate(-9 24 25)" stroke="#89431d" stroke-width="1.6" stroke-linecap="round">
+                  <path d="M3 19l42 4M3 35l42-4" stroke-width="4"/>
+                  <rect x="5" y="12" width="8" height="29" rx="2" fill="#e47833"/>
+                  <rect x="15" y="14" width="8" height="25" rx="2" fill="#ffac46"/>
+                  <rect x="25" y="16" width="8" height="21" rx="2" fill="#ffce61"/>
+                  <rect x="35" y="18" width="8" height="17" rx="2" fill="#ffe28b"/>
+                  <path d="M9 19v1m0 13v1m10-14v1m0 11v1m10-12v1m0 9v1m10-10v1m0 7v1" stroke-width="2.4"/>
+                  <path d="M8 15h2m8 2h2m8 2h2m8 2h2" stroke="#fff5c4"/>
+                </g>
+                <path d="m14 5 18 8" stroke="#89431d" stroke-width="3.5" stroke-linecap="round"/>
+                <circle cx="14" cy="6" r="4.6" fill="#eb8b3c" stroke="#89431d" stroke-width="1.6"/>
+                <path d="M12 5l1-1" stroke="#fff5c4" stroke-width="1.8" stroke-linecap="round"/>
+              </svg>
+              ウッド
+            </span>
+          </label>
+          <label>
+            <input type="radio" name="seTheme" value="retro" />
+            <span>
+              <svg viewBox="0 0 48 44" aria-hidden="true">
+                <g stroke="#19335b" stroke-width="1.8" stroke-linejoin="round">
+                  <path d="M5 31v6l3 3h32l3-3v-6Z" fill="#586296"/>
+                  <path d="m5 31 6-10h26l6 10-3 3H8Z" fill="#a8b2dd"/>
+                  <ellipse cx="19" cy="27" rx="8" ry="3.5" fill="#47517d"/>
+                  <path d="m14 13 4 14h4l-3-15Z" fill="white"/>
+                  <circle cx="15" cy="11" r="8.5" fill="#f44265"/>
+                  <rect x="30" y="24" width="7" height="5" rx="2" fill="#ffcc44"/>
+                </g>
+                <path d="M10 10q1-4 5-4" stroke="#ffe4ec" stroke-width="2.8" stroke-linecap="round" fill="none"/>
+                <path d="M30 9h3v3h3v3h-3v3h-3v-3h-3v-3h3Z" fill="#e83b60"/>
+              </svg>
+              レトロ
+            </span>
+          </label>
+        </div>
+      </fieldset>
+
       <label for="seVolume">効果音の音量</label>
       <span class="slider"><input type="range" id="seVolume" min="0" max="10" step="1" /><output id="seVolumeValue" for="seVolume"></output></span>
 

@@ -81,6 +81,8 @@ export const settingsDialog = el<HTMLDialogElement>("settingsDialog");
 export const bgmSelectEl = el<HTMLSelectElement>("bgmSelect");
 export const bgmVolumeEl = el<HTMLInputElement>("bgmVolume");
 export const bgmVolumeValueEl = el("bgmVolumeValue");
+export const seThemes = settingsDialog.querySelectorAll<HTMLInputElement>('input[name="seTheme"]');
+export const seHintEl = el("seHint");
 export const seVolumeEl = el<HTMLInputElement>("seVolume");
 export const seVolumeValueEl = el("seVolumeValue");
 export const patternsEl = el<HTMLInputElement>("patterns");

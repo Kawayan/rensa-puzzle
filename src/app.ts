@@ -1,7 +1,7 @@
 // RENSA! — 全体の進行。画面の切り替えと、ゲームの出来事を見た目・音・振動へつなぐ役目を持つ。
 // ルールは game.ts、描画は view.ts、操作は input.ts にある。
 
-import { TICK_MAX_DT_MS, TIME_BAR_LOW_RATIO, TIME_LIMIT_MS, VERSION } from "./constants.js";
+import { SIZE, TICK_MAX_DT_MS, TIME_BAR_LOW_RATIO, TIME_LIMIT_MS, VERSION } from "./constants.js";
 import {
   againBtn, announceEl, bgmSelectEl, bgmVolumeEl, bgmVolumeValueEl, boardEl, calmEl,
   confirmCancelBtn, confirmDialog, confirmOkBtn, confirmTextEl, confirmTitleEl, fieldEl,
@@ -9,22 +9,24 @@ import {
   logoEl, notesRankingEl, notesRulesEl, patternsEl, pauseBtn, pauseDialog, pauseSettingsBtn, quitBtn, readyEl, recordsBtn,
   practiceBtn, recordsDialog, recordsEmptyEl, recordsRankingEl, recordsTitleEl, resultDialog, resultRankingEl,
   resultTitleEl, resumeBtn, retryBtn, saveWarningEl, scoreLabelEl, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
-  titleBestEl, titleBtn, titleRankingEl, versionEl, vibrateEl, vibrateLabelEl,
+  seHintEl, seThemes, titleBestEl, titleBtn, titleRankingEl, versionEl, vibrateEl, vibrateLabelEl,
 } from "./dom.js";
 import { applyBgmVolume, loadTracks, pauseBgm, playBgm, resumeBgm, stopBgm, trackLabel } from "./bgm.js";
 import { Bot } from "./bot.js";
 import { Game } from "./game.js";
 import type { GameEvent } from "./game.js";
+import { colOf } from "./grid.js";
 import { drawRules } from "./howto.js";
 import { Hud, formatNumber, formatTime } from "./hud.js";
 import { Input } from "./input.js";
 import { Logo } from "./logo.js";
 import { randomSeed } from "./rng.js";
-import { VOLUME_STEPS, canVibrate, save, settings, vibrate } from "./settings.js";
+import { VOLUME_STEPS, canVibrate, isSeTheme, save, settings, vibrate } from "./settings.js";
 import type { Settings } from "./settings.js";
 import {
   applySeVolume, playCount, playDrop, playGameOver, playGrab, playHeartbeat, playLand, playMatch,
-  playMilestone, playRecord, playStart, playSwap, playUi, playVanish, stopResultSounds, unlockAudio,
+  playMilestone, playRecord, playStart, playSwap, playUi, playVanish, previewTheme,
+  stopGameSounds, stopPreview, stopResultSounds, unlockAudio,
 } from "./sound.js";
 import { hasUnsavedScores, loadBest10, saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
@@ -65,23 +67,29 @@ function setScreen(next: Screen): void {
 }
 
 // ---- ゲームの出来事 ----
+// 左右端でも両耳に聞こえる範囲で、音の位置を操作した列に寄せる。
+const panAt = (cell: number): number => (colOf(cell) / (SIZE - 1) - 0.5) * 0.9;
+
 function onEvent(e: GameEvent): void {
   view.onEvent(e);
   switch (e.type) {
     case "swap":
-      playSwap(e.linked);
+      playSwap(e.linked, panAt(e.to));
       break;
     case "match":
-      playMatch(e.chain);
+      playMatch(e.chain, panAt(e.cells[0]!), e.refill);
       hud.recover(e.recoveredMs);
       vibrate(12);
       break;
-    case "vanish":
-      playVanish(e.groups.reduce((n, g) => n + g.cells.length, 0), e.chain);
+    case "vanish": {
+      const cells = e.groups.flatMap((g) => g.cells);
+      const pan = cells.reduce((sum, cell) => sum + panAt(cell), 0) / cells.length;
+      playVanish(cells.length, e.chain, pan);
       hud.chain(e.chain);
       vibrate(e.milestone ? 60 : 22);
       if (e.milestone) playMilestone();
       break;
+    }
     case "land":
       playLand();
       break;
@@ -158,6 +166,7 @@ function pause(): void {
   view.update(0);
   view.draw();
   pauseBgm();
+  stopGameSounds();
   pauseDialog.showModal();
 }
 
@@ -350,7 +359,7 @@ function openSettings(): void {
 }
 
 settingsDialog.addEventListener("close", () => {
-  // ボタン・外側タップ・Escのどれで閉じても、試聴は一時停止のまま残さない。
+  stopPreview();
   if (screen === "pause" || screen === "resume") pauseBgm();
 });
 
@@ -459,6 +468,7 @@ window.addEventListener("keydown", () => { document.body.dataset["input"] = "key
 // 画面を離れたら自動で一時停止する
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
+    stopPreview();
     if (screen === "play" || screen === "resume") pause();
     else pauseBgm();
   } else if (screen === "intro" || screen === "play") {
@@ -513,8 +523,27 @@ bindSwitch(vibrateEl, "vibrate", () => {});
 vibrateEl.addEventListener("change", () => vibrate(30));
 vibrateEl.hidden = vibrateLabelEl.hidden = !canVibrate;
 bindSlider(bgmVolumeEl, bgmVolumeValueEl, "bgmVolume", applyBgmVolume);
-bindSlider(seVolumeEl, seVolumeValueEl, "seVolume", applySeVolume);
-seVolumeEl.addEventListener("change", () => playMatch(0)); // 音量の確認用に鳴らす
+function showSeHint(): void {
+  seHintEl.textContent = settings.seVolume === 0 ? "消音中" : "選んで試聴";
+}
+showSeHint();
+bindSlider(seVolumeEl, seVolumeValueEl, "seVolume", () => {
+  applySeVolume();
+  showSeHint();
+});
+seVolumeEl.addEventListener("change", previewTheme);
+for (const radio of seThemes) {
+  radio.checked = radio.value === settings.seTheme;
+  radio.addEventListener("change", () => {
+    if (!radio.checked || !isSeTheme(radio.value)) return;
+    save("seTheme", radio.value);
+    previewTheme();
+  });
+  // 選択済みのカードは change が起きないので、再タップでも試聴できるようにする。
+  radio.addEventListener("click", () => {
+    if (radio.value === settings.seTheme) previewTheme();
+  });
+}
 
 void loadTracks().then((files) => {
   bgmSelectEl.append(new Option("なし", ""), ...files.map((f) => new Option(trackLabel(f), f)));
