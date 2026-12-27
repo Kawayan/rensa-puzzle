@@ -39,6 +39,12 @@ export class Input {
     window.addEventListener("keydown", (e) => this.key(e));
   }
 
+  // 新しい局では同じマスから操作できるようにする。一時停止からの復帰時は維持する。
+  resetCursor(): void {
+    this.cursor = centerCell;
+    this.view.cursor = -1;
+  }
+
   // つかんでいるものを放す(一時停止・終了・パネルの消失)
   cancel(): void {
     this.host.game()?.release();

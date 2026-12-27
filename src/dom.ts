@@ -27,6 +27,7 @@ export const recordsBtn = el<HTMLButtonElement>("recordsBtn");
 export const settingsBtn = el<HTMLButtonElement>("settingsBtn");
 
 // プレイ中の表示
+export const scoreLabelEl = el("scoreLabel");
 export const scoreEl = el("score");
 export const bestEl = el("best");
 export const chainEl = el("chain");
@@ -67,6 +68,7 @@ export const finalLevelEl = el("finalLevel");
 export const finalTimeEl = el("finalTime");
 export const resultRankingEl = el<HTMLOListElement>("resultRanking");
 export const againBtn = el<HTMLButtonElement>("againBtn");
+export const practiceBtn = el<HTMLButtonElement>("practiceBtn");
 export const titleBtn = el<HTMLButtonElement>("titleBtn");
 
 // 記録・遊び方・設定

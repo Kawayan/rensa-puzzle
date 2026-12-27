@@ -53,7 +53,7 @@
     </aside>
 
     <section class="score hud" aria-label="スコア">
-      <span class="label">スコア</span>
+      <span class="label" id="scoreLabel">スコア</span>
       <span class="score-value" id="score">0</span>
       <span class="score-best" id="best"></span>
     </section>
@@ -125,9 +125,12 @@
       <p id="saveWarning" class="empty" role="status" hidden>端末に保存できませんでした。記録はこのページを開いている間だけ残ります。</p>
     </div>
     <ol class="ranking" id="resultRanking" aria-label="ベスト10"></ol>
-    <div class="row">
-      <button type="button" class="btn" id="titleBtn">タイトルへ</button>
-      <button type="button" class="btn btn-main" id="againBtn" autofocus>もう一度</button>
+    <div class="result-actions">
+      <div class="row">
+        <button type="button" class="btn" id="titleBtn">タイトルへ</button>
+        <button type="button" class="btn btn-main" id="againBtn" autofocus>もう一度</button>
+      </div>
+      <button type="button" class="btn" id="practiceBtn">同じ盤面で練習 <small>記録対象外</small></button>
     </div>
   </dialog>
 

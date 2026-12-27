@@ -7,8 +7,8 @@ import {
   confirmCancelBtn, confirmDialog, confirmOkBtn, confirmTextEl, confirmTitleEl, fieldEl,
   finalChainEl, finalClearedEl, finalLevelEl, finalScoreEl, finalTimeEl, howtoBtn, howtoDialog, introEl,
   logoEl, notesRankingEl, notesRulesEl, patternsEl, pauseBtn, pauseDialog, pauseSettingsBtn, quitBtn, readyEl, recordsBtn,
-  recordsDialog, recordsEmptyEl, recordsRankingEl, recordsTitleEl, resultDialog, resultRankingEl, resultTitleEl,
-  resumeBtn, retryBtn, saveWarningEl, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
+  practiceBtn, recordsDialog, recordsEmptyEl, recordsRankingEl, recordsTitleEl, resultDialog, resultRankingEl,
+  resultTitleEl, resumeBtn, retryBtn, saveWarningEl, scoreLabelEl, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
   titleBestEl, titleBtn, titleRankingEl, versionEl, vibrateEl, vibrateLabelEl,
 } from "./dom.js";
 import { applyBgmVolume, loadTracks, pauseBgm, playBgm, resumeBgm, stopBgm, trackLabel } from "./bgm.js";
@@ -41,6 +41,7 @@ const ENDING_MS = 1300;
 let screen: Screen = "title";
 let screenTime = 0; // 今の画面になってからの時間(ms)
 let game: Game;
+let practice = false;
 let bot: Bot | null = null;
 let looping = false;
 let lastFrame = 0;
@@ -117,15 +118,19 @@ function showTitle(): void {
   startLoop();
 }
 
-function startGame(): void {
+// 練習だけ直前のシードを渡す。得点・時間・補充の乱数列も新しい1局として初期化する。
+function startGame(practiceSeed?: number): void {
   stopResultSounds();
   unlockAudio();
   closeDialogs();
   bot = null;
-  game = new Game(randomSeed(), onEvent);
+  practice = practiceSeed !== undefined;
+  game = new Game(practiceSeed ?? randomSeed(), onEvent);
   document.documentElement.dataset["seed"] = game.seed.toString(16).toUpperCase().padStart(8, "0");
-  hud.reset(loadBest10()[0]?.score ?? 0);
+  scoreLabelEl.textContent = practice ? "練習・記録対象外" : "スコア";
+  hud.reset(practice ? 0 : loadBest10()[0]?.score ?? 0);
   view.attach(game, !settings.calm);
+  input.resetCursor();
   playBgm(settings.bgm ?? "");
   playCount();
   readyEl.textContent = "よーい";
@@ -183,19 +188,29 @@ function finish(): void {
 }
 
 function showResult(): void {
-  const previous = loadBest10()[0]?.score ?? 0;
-  const { ranking, rank, saved } = saveBest10({ score: game.score, maxChain: game.maxChain });
-  saveWarningEl.hidden = saved;
-  const record = saved && rank === 0 && previous > 0 && game.score > previous;
+  let record = false;
+  resultRankingEl.hidden = practice;
+  saveWarningEl.hidden = true;
+  if (!practice) {
+    const previous = loadBest10()[0]?.score ?? 0;
+    const { ranking, rank, saved } = saveBest10({ score: game.score, maxChain: game.maxChain });
+    saveWarningEl.hidden = saved;
+    record = saved && rank === 0 && previous > 0 && game.score > previous;
+    renderRanking(resultRankingEl, ranking, rank);
+  }
   resultDialog.classList.toggle("record", record);
-  resultTitleEl.textContent = record ? "自己ベスト更新!" : "タイムアップ";
+  resultDialog.classList.toggle("practice", practice);
+  resultTitleEl.textContent = practice ? "練習結果（記録対象外）" : record ? "自己ベスト更新!" : "タイムアップ";
+  againBtn.textContent = practice ? "通常プレイ" : "もう一度";
   finalChainEl.textContent = String(game.maxChain);
   finalClearedEl.textContent = formatNumber(game.cleared);
   finalLevelEl.textContent = String(game.level);
   finalTimeEl.textContent = formatTime(game.time);
-  renderRanking(resultRankingEl, ranking, rank);
   setScreen("result");
   resultDialog.showModal();
+  resultRankingEl.scrollTop = 0;
+  resultRankingEl.querySelector(".current")?.scrollIntoView({ block: "nearest" });
+  resultDialog.scrollTop = 0;
   countUp(finalScoreEl, game.score);
   if (record) playRecord();
   announceEl.textContent = `${resultTitleEl.textContent} スコア ${game.score}点`;
@@ -339,8 +354,9 @@ settingsDialog.addEventListener("close", () => {
   if (screen === "pause" || screen === "resume") pauseBgm();
 });
 
-startBtn.addEventListener("click", startGame);
-againBtn.addEventListener("click", startGame);
+startBtn.addEventListener("click", () => startGame());
+againBtn.addEventListener("click", () => startGame());
+practiceBtn.addEventListener("click", () => startGame(game.seed));
 resumeBtn.addEventListener("click", resume);
 pauseBtn.addEventListener("click", pause);
 settingsBtn.addEventListener("click", openSettings);
@@ -365,7 +381,10 @@ function confirmLeave(title: string, text: string, ok: string, then: () => void)
   confirmDialog.showModal();
 }
 retryBtn.addEventListener("click", () => confirmLeave(
-  "最初からやり直しますか？", "今のプレイを終了し、新しい盤面で始めます。スコアは記録に残りません。", "やり直す", startGame,
+  "最初からやり直しますか？",
+  practice ? "同じ盤面で練習をやり直します。スコアは記録に残りません。"
+    : "今のプレイを終了し、新しい盤面で始めます。スコアは記録に残りません。",
+  "やり直す", () => startGame(practice ? game.seed : undefined),
 ));
 quitBtn.addEventListener("click", () => confirmLeave(
   "タイトルへ戻りますか？", "今のプレイを終了します。スコアは記録に残りません。", "タイトルへ", backToTitle,
