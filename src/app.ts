@@ -62,6 +62,7 @@ const input = new Input(fieldEl, view, {
 function setScreen(next: Screen): void {
   screen = next;
   screenTime = 0;
+  if (next === "play") input.showCursor(document.body.dataset["input"] === "keys");
   introEl.inert = next !== "title"; // フェードアウト中もタイトルのボタンを押せないようにする
   document.body.dataset["screen"] = next;
 }

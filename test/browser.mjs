@@ -104,6 +104,29 @@ test("小画面で説明を開き直し、回転後も盤面の四隅を操作�
   }
 });
 
+test("キーボードで開始・復帰すると最初の1打で移動し、タッチに切り替えると枠が消える", async (t) => {
+  const page = await open(t, 1280, 720);
+  const cursor = () => page.evaluate(() => window.app.view.cursor);
+  await page.keyboard.press("Enter");
+  await screen(page, "play");
+  assert.equal(await cursor(), 36);
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await cursor(), 28);
+  await page.keyboard.press("p");
+  await screen(page, "pause");
+  assert.equal(await cursor(), -1);
+  await page.keyboard.press("p");
+  await screen(page, "play");
+  assert.equal(await cursor(), 28);
+  await page.keyboard.press("a");
+  assert.equal(await cursor(), 27);
+  const { x, y } = await page.evaluate(() => window.app.view.cellOnScreen(2, 1));
+  await page.touchscreen.tap(x, y);
+  assert.equal(await cursor(), -1);
+  await page.keyboard.press("ArrowRight");
+  assert.equal(await cursor(), 18);
+});
+
 test("開始直後はメニューが無効になり、終了音の取得に失敗しても結果に進める", async (t) => {
   const page = await open(t);
   await page.tap("#recordsBtn");
@@ -298,7 +321,7 @@ test("練習は同じ盤面と予告で始まり、通常プレイだけが自�
   const scores = () => page.evaluate(() => JSON.parse(localStorage.getItem("puzzle-best10")).map((e) => e.score));
   await start(page, 0);
   const initial = await board();
-  await page.keyboard.press("ArrowUp");
+  assert.equal(await page.evaluate(() => window.app.view.cursor), -1);
   await page.keyboard.press("ArrowUp");
   assert.equal(await page.evaluate(() => window.app.view.cursor), 28);
   await page.keyboard.press("Space");
@@ -310,6 +333,7 @@ test("練習は同じ盤面と予告で始まり、通常プレイだけが自�
   await page.keyboard.press("Enter");
   await screen(page, "play");
   assert.deepEqual(await board(), initial);
+  assert.equal(await page.evaluate(() => window.app.view.cursor), 36);
   assert.ok(await page.evaluate(() => {
     const { game } = window.app;
     return game.score === 0 && game.chain === 0 && game.maxChain === 0 && game.timeLeft > 0;

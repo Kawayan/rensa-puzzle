@@ -42,14 +42,21 @@ export class Input {
   // 新しい局では同じマスから操作できるようにする。一時停止からの復帰時は維持する。
   resetCursor(): void {
     this.cursor = centerCell;
-    this.view.cursor = -1;
+    this.showCursor(false);
+  }
+
+  // 開始・復帰時の操作方法に応じて、位置は保ったまま表示だけを切り替える。
+  showCursor(visible: boolean): void {
+    this.view.cursor = visible ? this.cursor : -1;
   }
 
   // つかんでいるものを放す(一時停止・終了・パネルの消失)
   cancel(): void {
-    this.host.game()?.release();
+    const game = this.host.game();
+    if (game && game.heldCell >= 0) this.cursor = game.heldCell;
+    game?.release();
     this.letGo();
-    this.view.cursor = -1;
+    this.showCursor(false);
   }
 
   // 手だけを空にする。ルール側ではすでに離れている時に使う
@@ -78,7 +85,7 @@ export class Input {
     this.pointer = e.pointerId;
     this.last = p;
     this.cursor = cell;
-    this.view.cursor = -1;
+    this.showCursor(false);
     this.view.hold = { ...p, touch: e.pointerType !== "mouse" };
     this.field.dataset["grabbing"] = "";
     try {
@@ -136,14 +143,13 @@ export class Input {
     const dir = ARROWS[e.code];
     if (dir) {
       e.preventDefault();
-      if (this.view.cursor < 0) {
-        this.view.cursor = this.cursor; // 最初の1回はカーソルを出すだけ
-        return;
-      }
       const at = game.heldCell >= 0 ? game.heldCell : this.cursor;
       const row = rowOf(at) + dir[0];
       const col = colOf(at) + dir[1];
-      if (row < 0 || row >= SIZE || col < 0 || col >= SIZE) return;
+      if (row < 0 || row >= SIZE || col < 0 || col >= SIZE) {
+        this.view.cursor = at; // タッチから切り替えた最初の1打が盤外向きでも現在地を示す
+        return;
+      }
       if (game.heldCell >= 0) game.moveHeld(idx(row, col));
       this.view.cursor = this.cursor = idx(row, col);
     } else if (e.code === "Space" || e.code === "Enter") {
