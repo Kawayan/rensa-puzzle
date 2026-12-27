@@ -15,6 +15,7 @@ export const readyEl = el("ready");
 export const announceEl = el("announce");
 
 // タイトル
+export const introEl = el("intro");
 export const logoEl = el<HTMLCanvasElement>("logo");
 export const titleBestEl = el("titleBest");
 export const notesRankingEl = el("notesRanking");

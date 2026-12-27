@@ -5,7 +5,7 @@ import { TICK_MAX_DT_MS, TIME_BAR_LOW_RATIO, TIME_LIMIT_MS, VERSION } from "./co
 import {
   againBtn, announceEl, bgmSelectEl, bgmVolumeEl, bgmVolumeValueEl, boardEl, calmEl,
   confirmCancelBtn, confirmDialog, confirmOkBtn, confirmTextEl, confirmTitleEl, fieldEl,
-  finalChainEl, finalClearedEl, finalLevelEl, finalScoreEl, finalTimeEl, howtoBtn, howtoDialog,
+  finalChainEl, finalClearedEl, finalLevelEl, finalScoreEl, finalTimeEl, howtoBtn, howtoDialog, introEl,
   logoEl, notesRankingEl, notesRulesEl, patternsEl, pauseBtn, pauseDialog, pauseSettingsBtn, quitBtn, readyEl, recordsBtn,
   recordsDialog, recordsEmptyEl, recordsRankingEl, resultDialog, resultRankingEl, resultTitleEl,
   resumeBtn, retryBtn, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
@@ -59,6 +59,7 @@ const input = new Input(fieldEl, view, {
 function setScreen(next: Screen): void {
   screen = next;
   screenTime = 0;
+  introEl.inert = next !== "title"; // フェードアウト中もタイトルのボタンを押せないようにする
   document.body.dataset["screen"] = next;
 }
 
@@ -399,7 +400,14 @@ resultDialog.addEventListener("cancel", (e) => {
 });
 
 window.addEventListener("keydown", (e) => {
-  if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // 停止に使ったEscやその長押しで、開いたばかりのダイアログを閉じない。
+  if (e.code === "Escape" && (screen === "play" || screen === "resume" || e.repeat)) {
+    e.preventDefault();
+    if (!e.repeat) pause();
+    return;
+  }
+  if (e.repeat) return;
   // タイトルでは、ボタンを選んでいなくても Enter / スペースで始められる
   if (screen === "title" && (e.code === "Enter" || e.code === "Space")
     && !document.querySelector("dialog[open]") && !(e.target instanceof HTMLButtonElement)) {
@@ -407,7 +415,7 @@ window.addEventListener("keydown", (e) => {
     startGame();
     return;
   }
-  if (e.code === "KeyP" || (e.code === "Escape" && screen !== "pause")) {
+  if (e.code === "KeyP") {
     if (screen !== "pause") pause();
     else if (!settingsDialog.open && !confirmDialog.open) resume();
   }

@@ -95,13 +95,18 @@ export class Input {
   private follow(game: Game, e: PointerEvent, settle: boolean): void {
     if (!this.view.hold || game.heldCell < 0) return;
     const p = this.view.toPoint(e.clientX, e.clientY);
-    const from = settle ? p : this.last;
-    for (const cell of traceCells(rowOf(game.heldCell), colOf(game.heldCell), from, p, settle)) {
-      game.moveHeld(cell);
-    }
+    // 指を離した時も最後の区間をたどり、終点で保留中の斜め判定だけを確定する。
+    this.trace(game, this.last, p);
+    if (settle) this.trace(game, p, p, true);
     this.last = p;
     this.view.hold.u = p.u;
     this.view.hold.v = p.v;
+  }
+
+  private trace(game: Game, from: DragPoint, to: DragPoint, settle = false): void {
+    for (const cell of traceCells(rowOf(game.heldCell), colOf(game.heldCell), from, to, settle)) {
+      game.moveHeld(cell);
+    }
   }
 
   private up(e: PointerEvent, settle: boolean): void {
