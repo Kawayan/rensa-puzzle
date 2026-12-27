@@ -46,6 +46,11 @@ jobs:
       - name: Collect game files
         run: npm run stage:pages
 
+      - name: Test staged game in Chromium
+        run: |
+          npx playwright install --with-deps chromium --only-shell
+          npm run test:browser
+
       - name: Setup Pages
         uses: actions/configure-pages@v5
 

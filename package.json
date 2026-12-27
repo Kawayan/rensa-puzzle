@@ -7,6 +7,7 @@
   "main": "app.js",
   "scripts": {
     "test": "npm run build && node --test test/*.test.mjs",
+    "test:browser": "node --test test/browser.mjs",
     "build": "node scripts/gen-bgm-list.mjs && tsc",
     "stage:pages": "node scripts/stage-pages.mjs",
     "watch": "tsc -w",
