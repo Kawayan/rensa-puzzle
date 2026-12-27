@@ -369,6 +369,7 @@ confirmCancelBtn.addEventListener("click", () => {
 howtoBtn.addEventListener("click", () => {
   playUi();
   howtoDialog.showModal();
+  howtoDialog.scrollTop = 0;
   drawRules(howtoDialog.querySelectorAll("canvas"), settings.patterns);
 });
 recordsBtn.addEventListener("click", () => {
