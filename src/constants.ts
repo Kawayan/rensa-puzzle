@@ -76,4 +76,5 @@ export interface Panel {
   id: number;
   color: Color;
   fadingSince: number | null; // 色が抜け始めたゲーム内時刻(ms)。null=通常
+  landsAt: number; // この時刻まで落下中。着地するまでつながりの判定から外す
 }

@@ -138,54 +138,65 @@ export class Game {
     this.board[from] = other;
     this.board[to] = held;
     this.heldCell = to;
-    this.emit({ type: "swap", from, to, linked: componentAt(this.board, to).length });
-    this.resolve(to);
+    // 落下中でも入れ替えた2枚はその場で操作を優先する（描画側も落下を中断する）。
+    held.landsAt = other.landsAt = 0;
+    const board = this.settledBoard();
+    this.emit({ type: "swap", from, to, linked: componentAt(board, to).length });
+    this.resolve(to, board);
   }
 
   release(): void {
     if (this.heldCell < 0) return;
     const cell = this.heldCell;
     this.heldCell = -1;
-    this.resolve(cell);
+    if (!this.falling) this.resolve(cell);
   }
 
   // ---- 時間を進める ----
   update(dt: number): void {
     if (this.over) return;
-    this.time += dt;
-    this.timeLeft = Math.max(0, this.timeLeft - dt * this.speedRate);
-
-    let landed = false;
-    while (this.landings.length > 0 && this.landings[0]! <= this.time) {
-      this.landings.shift();
-      landed = true;
-    }
-    if (landed) {
-      this.emit({ type: "land" });
-      this.resolve(-1); // 落ちてつながったぶん
-    }
-
-    // 消えている途中・落下中なら連鎖は続き、時間切れでも決着を待つ
-    if (!this.fading && !this.falling) {
-      if (this.chain !== 0) {
+    const end = this.time + dt;
+    // 1フレーム内でも期限ごとに進める。消去で落下や次の消去時刻が変わる。
+    for (;;) {
+      const landAt = this.landings[0] ?? Infinity;
+      const vanishAt = this.nextVanishAt();
+      const settled = landAt === Infinity && vanishAt === Infinity;
+      if (settled && this.chain !== 0) {
         const chain = this.chain;
         this.chain = 0;
         this.emit({ type: "chainEnd", chain });
       }
-      if (this.timeLeft <= 0) {
+
+      const levelAt = this.time < SPEED_RAMP_MS ? this.level * SPEED_STEP_MS : Infinity;
+      const next = Math.min(landAt, vanishAt, levelAt);
+      // 連鎖で消去までの時間が短くなり、すでに期限を過ぎている場合もある。
+      const until = Math.max(this.time, Math.min(next, end));
+      const cost = (until - this.time) * this.speedRate;
+      if (settled && this.timeLeft <= cost) {
+        this.time += this.timeLeft / this.speedRate;
+        this.timeLeft = 0;
         this.over = true;
         this.heldCell = -1;
         this.emit({ type: "over" });
         return;
       }
-    }
+      this.time = until;
+      this.timeLeft = Math.max(0, this.timeLeft - cost);
+      if (next > end) return;
 
-    this.vanishExpired();
+      // 同時刻なら着地で継ぎ足せるかを先に調べてから、消去を確定する。
+      if (landAt <= this.time) {
+        while (this.landings[0] === landAt) this.landings.shift();
+        this.emit({ type: "land" });
+        this.resolve(-1);
+      }
+      if (vanishAt <= this.time) this.vanishExpired();
+    }
   }
 
   // ---- 内部処理 ----
   private makePanel(color: Color): Panel {
-    return { id: this.nextId++, color, fadingSince: null };
+    return { id: this.nextId++, color, fadingSince: null, landsAt: 0 };
   }
 
   // 最初から消えるかたまりが無いように盤面を作る
@@ -203,11 +214,17 @@ export class Game {
     }
   }
 
+  // 論理盤面には落下先がすでに入っている。重なった落下も1枚ごとに着地を待つ。
+  private settledBoard(): Board {
+    if (!this.falling) return this.board;
+    return this.board.map((p) => p && p.landsAt > this.time ? null : p);
+  }
+
   // つながりを調べ、消えるかたまりの色を抜き始める。origin は演出の起点になるマス
-  private resolve(origin: number): void {
-    for (const comp of findComponents(this.board)) {
-      const cells = comp.includes(origin) ? componentAt(this.board, origin) : comp;
-      const panels = cells.map((i) => this.board[i]!);
+  private resolve(origin: number, board = this.settledBoard()): void {
+    for (const comp of findComponents(board)) {
+      const cells = comp.includes(origin) ? componentAt(board, origin) : comp;
+      const panels = cells.map((i) => board[i]!);
       const fresh = panels.filter((p) => p.fadingSince === null).length;
       const refill = fresh < panels.length;
       // 新しい仲間がいない、または消えかけが無くて5個に満たないなら何も起きない
@@ -221,11 +238,19 @@ export class Game {
     }
   }
 
+  private nextVanishAt(): number {
+    let first = Infinity;
+    for (const p of this.board) {
+      if (p && p.fadingSince !== null) first = Math.min(first, p.fadingSince);
+    }
+    return first + this.fadeMs;
+  }
+
   private vanishExpired(): void {
     const fadeMs = this.fadeMs;
     const expired = new Set<number>();
     this.board.forEach((p, i) => {
-      if (p && p.fadingSince !== null && this.time - p.fadingSince >= fadeMs) expired.add(i);
+      if (p && p.fadingSince !== null && p.fadingSince + fadeMs <= this.time) expired.add(i);
     });
     if (expired.size === 0) return;
 
@@ -256,6 +281,7 @@ export class Game {
 
   private applyGravity(): void {
     const heldId = this.held?.id;
+    const landsAt = this.time + FALL_MS;
     const drops = new Array<number>(SIZE).fill(0);
     for (let col = 0; col < SIZE; col++) {
       const survivors: Panel[] = [];
@@ -274,12 +300,14 @@ export class Game {
       }
       this.nextColors[col] = this.rng.color();
       [...fresh, ...survivors].forEach((p, row) => {
-        this.board[idx(row, col)] = p;
+        const i = idx(row, col);
+        if (this.board[i] !== p) p.landsAt = landsAt;
+        this.board[i] = p;
       });
     }
     // つかんでいるパネルの下が消えたら、論理上の位置も一緒に下がる
     if (heldId !== undefined) this.heldCell = this.board.findIndex((p) => p?.id === heldId);
-    this.landings.push(this.time + FALL_MS);
+    this.landings.push(landsAt);
     this.emit({ type: "fall", drops });
   }
 }

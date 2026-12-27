@@ -88,6 +88,51 @@ test("連鎖中は倍率が上がり、落ち着くと0に戻る", () => {
   assert.equal(game.maxChain, 2);
 });
 
+test("消去の期限を2つまたぐフレームでも、連鎖・得点・補充順が変わらない", () => {
+  function play(step) {
+    const events = [];
+    const game = new Game(0, (e) => events.push([game.time, e.type]));
+    game.update(100);
+    game.grab(22);
+    game.moveHeld(30);
+    game.update(20);
+    game.moveHeld(29);
+    game.release();
+    run(game, 2440 - game.time);
+    run(game, 40, step); // 消去は2450msと2470ms
+    const { score, chain, cleared, board, nextColors } = game;
+    return { score, chain, cleared, board, nextColors, events };
+  }
+  const slow = play(40);
+  assert.equal(slow.score, 15);
+  assert.equal(slow.chain, 2);
+  assert.equal(slow.cleared, 10);
+  assert.deepEqual(slow, play(10));
+});
+
+test("同時に消えた2組は1連鎖としてまとめて数える", () => {
+  const { game, of } = gameFrom(["rrrrr...", "bbbbb..."]);
+  game.grab(0);
+  game.release();
+  game.update(FADE_MS);
+  assert.equal(game.score, 10);
+  assert.equal(game.chain, 1);
+  assert.equal(of("vanish").length, 1);
+  assert.equal(of("vanish")[0].groups.length, 2);
+});
+
+test("10連鎖で次の消去期限が過去になった場合は、時刻を戻さずその場で消す", () => {
+  const { game } = gameFrom(["rrrrr...", "bbbbb..."]);
+  game.grab(0);
+  game.release();
+  game.chain = 9;
+  for (let c = 0; c < 5; c++) game.board[idx(1, c)].fadingSince = 20;
+  game.update(FADE_MS);
+  assert.equal(game.time, FADE_MS);
+  assert.equal(game.chain, 11);
+  assert.equal(game.score, 5 * 10 + 5 * 11);
+});
+
 test("消えかけに同色を継ぎ足すと、全体のタイマーが最初に戻る", () => {
   const { game, of } = gameFrom(["rrrrr...", "......r."]);
   game.grab(idx(0, 0));
@@ -130,6 +175,54 @@ test("落下が重なっても、最後の着地まで連鎖が途切れない",
   assert.equal(game.chain, 2);
 });
 
+test("落下中の無関係なタップや入れ替えで、継ぎ足しや時間回復が起きない", () => {
+  for (const action of ["何もしない", "タップ", "入れ替え"]) {
+    const game = new Game(2);
+    game.grab(27);
+    game.moveHeld(19);
+    game.update(100);
+    game.moveHeld(18);
+    game.release();
+    run(game, 2400 - game.time);
+    assert.ok(game.falling);
+    if (action !== "何もしない") {
+      game.grab(63);
+      if (action === "入れ替え") game.moveHeld(62);
+      game.release();
+    }
+    run(game, 300);
+    assert.equal(game.score, 15, action);
+    assert.equal(game.cleared, 10, action);
+    assert.equal(game.timeLeft, 27400, action);
+  }
+});
+
+test("落下が重なるとき、後から落ちたパネルは自身の着地まで判定に加わらない", () => {
+  const { game } = gameFrom(["", "", "", "", "", "", "...bbbbb", "rrrrr..."]);
+  game.nextColors.fill("green");
+  game.grab(56);
+  game.release();
+  for (let c = 3; c < 8; c++) game.board[idx(6, c)].fadingSince = 100;
+  game.update(FADE_MS);
+  game.nextColors.fill("red");
+  run(game, FALL_MS);
+  assert.equal(game.board[3].fadingSince, null);
+  game.update(100);
+  assert.equal(game.board[3].fadingSince, FADE_MS + FALL_MS + 100);
+});
+
+test("着地と消去が同時なら、着地で継ぎ足したかたまりは消えない", () => {
+  const { game, of } = gameFrom(["bbbbb...", "", "", "", "", "", "", "rrrrr..."]);
+  game.nextColors.fill("blue");
+  game.grab(56);
+  game.release();
+  for (let c = 0; c < 5; c++) game.board[c].fadingSince = FALL_MS;
+  game.update(FADE_MS + FALL_MS);
+  assert.equal(game.cleared, 5);
+  assert.equal(of("match").at(-1).refill, true);
+  assert.equal(game.board[0].fadingSince, game.time);
+});
+
 test("つかんだパネルが消えたら手から離れ、下が消えたら位置が追従する", () => {
   const a = gameFrom(["rrrrr..."]);
   a.game.grab(idx(0, 0));
@@ -155,6 +248,11 @@ test("レベルは5秒ごとに上がり、時間の減りも速くなる", () =
   run(g, SPEED_STEP_MS);
   assert.equal(g.level, 2);
   assert.ok(g.speedRate > 1);
+  assert.equal(g.timeLeft, TIME_LIMIT_MS - SPEED_STEP_MS);
+  const oneFrame = new Game(3);
+  oneFrame.update(SPEED_STEP_MS + 20);
+  g.update(20);
+  assert.equal(g.timeLeft, oneFrame.timeLeft);
 });
 
 test("消えた時の演出は2・5・10連鎖で段階が上がる", () => {
