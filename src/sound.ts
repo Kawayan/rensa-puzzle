@@ -99,6 +99,7 @@ function stopSounds(group?: Group): void {
 
 export const stopResultSounds = (): void => stopSounds("result");
 export const stopPreview = (): void => stopSounds("preview");
+export const stopAllSounds = (): void => stopSounds();
 export function stopGameSounds(): void {
   stopSounds("game");
   stopSounds("milestone");

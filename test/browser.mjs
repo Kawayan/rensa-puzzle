@@ -38,6 +38,12 @@ async function open(t, width = 390, height = 844) {
 }
 
 const screen = (page, name) => page.waitForSelector('body[data-screen="' + name + '"]');
+// ヘッドレスではタブを切り替えても非表示にならないため、通知を再現する。
+const hidePage = (page, hidden) => page.evaluate((value) => {
+  Object.defineProperty(document, "hidden", { configurable: true, value });
+  document.dispatchEvent(new Event("visibilitychange"));
+}, hidden);
+
 async function start(page, seed = 17, id = "startBtn") {
   await page.evaluate(([n, id]) => {
     const random = Math.random;
@@ -259,6 +265,62 @@ test("4種類の試聴音はステレオで、連鎖と節目が重なっても�
     assert.ok(peak > 0 && peak < 1);
     assert.ok(power > 0 && stereo / power > 0.01);
   }
+});
+
+test("効果音が消音でも、中断したWeb Audio経由のBGMを同じ曲で再開する", async (t) => {
+  const page = await open(t);
+  await page.evaluate(async () => {
+    const { settings } = await import("./dist/settings.js");
+    settings.seVolume = 0;
+    // audio.volume を変更できない端末の再生経路を通す。
+    window.Audio = class extends Audio {
+      get volume() { return 1; }
+      set volume(value) {}
+    };
+  });
+  await page.click("#startBtn");
+  await screen(page, "play");
+  await page.waitForFunction(() => window.track.currentTime > 0);
+  await hidePage(page, true);
+  await screen(page, "pause");
+  const time = await page.evaluate(async () => {
+    window.originalTrack = window.track;
+    window.ctx = (await import("./dist/sound.js")).audioContext();
+    await window.ctx.suspend();
+    return window.app.game.time;
+  });
+  await hidePage(page, false);
+  await painted(page);
+  assert.equal(await page.evaluate(() => window.app.game.time), time);
+  assert.ok(await page.evaluate(() => window.track.paused));
+  await page.tap("#resumeBtn");
+  await screen(page, "play");
+  await page.waitForFunction(() => window.ctx.state === "running" && !window.track.paused);
+  assert.ok(await page.evaluate(() => window.originalTrack === window.track));
+});
+
+test("結果画面を隠すと終了音と自己ベスト音が止まり、再表示しても鳴り直さない", async (t) => {
+  const page = await open(t);
+  await page.evaluate(() => {
+    localStorage.setItem("puzzle-best10", "[10]");
+    window.active = new Set();
+    const start = AudioBufferSourceNode.prototype.start;
+    AudioBufferSourceNode.prototype.start = function (...args) {
+      window.active.add(this);
+      this.addEventListener("ended", () => window.active.delete(this));
+      return start.apply(this, args);
+    };
+  });
+  await page.click("#startBtn");
+  await screen(page, "play");
+  await finish(page, 20);
+  assert.ok(await page.isVisible("#resultDialog.record"));
+  assert.ok(await page.evaluate(() => [...window.active].some((s) => s.buffer.duration > 2)));
+  await hidePage(page, true);
+  await page.waitForFunction(() => window.active.size === 0, null, { timeout: 1500 });
+  await hidePage(page, false);
+  await painted(page);
+  assert.equal(await page.evaluate(() => window.active.size), 0);
 });
 
 test("Escは1回で停止。設定の閉じ方にかかわらずBGMの試聴が止まり、選曲は残る", async (t) => {

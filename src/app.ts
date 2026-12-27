@@ -24,9 +24,9 @@ import { randomSeed } from "./rng.js";
 import { VOLUME_STEPS, canVibrate, isSeTheme, save as saveSetting, settings, vibrate } from "./settings.js";
 import type { Settings } from "./settings.js";
 import {
-  applySeVolume, playCount, playDrop, playGameOver, playGrab, playHeartbeat, playLand, playMatch,
+  applySeVolume, audioContext, playCount, playDrop, playGameOver, playGrab, playHeartbeat, playLand, playMatch,
   playMilestone, playRecord, playStart, playSwap, playUi, playVanish, previewTheme,
-  stopGameSounds, stopPreview, stopResultSounds, unlockAudio,
+  stopAllSounds, stopGameSounds, stopPreview, stopResultSounds, unlockAudio,
 } from "./sound.js";
 import { hasUnsavedScores, loadBest10, saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
@@ -172,6 +172,8 @@ function pause(): void {
 }
 
 function resume(): void {
+  // 効果音が消音でも、ユーザー操作の時点で中断された音声経路を再開する。
+  audioContext();
   pauseDialog.close();
   setScreen("resume");
   view.freeze(0, 260);
@@ -259,7 +261,7 @@ function startLoop(): void {
 
 function frame(): void {
   // 動きのない画面ではループごと止める
-  if (screen === "pause" || screen === "result") {
+  if (document.hidden || screen === "pause" || screen === "result") {
     looping = false;
     return;
   }
@@ -469,10 +471,15 @@ window.addEventListener("keydown", () => { document.body.dataset["input"] = "key
 // 画面を離れたら自動で一時停止する
 document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
-    stopPreview();
+    stopAllSounds();
     if (screen === "play" || screen === "resume") pause();
     else pauseBgm();
-  } else if (screen === "intro" || screen === "play") {
+    return;
+  }
+  // 開始・終了演出の途中で離れた場合は、見えていたところから続ける。
+  if (screen === "pause" || screen === "result") return;
+  startLoop();
+  if (screen === "intro" || screen === "play") {
     playBgm(settings.bgm ?? "");
   } else if (screen === "title") {
     resumeBgm();

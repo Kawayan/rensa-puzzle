@@ -36,7 +36,7 @@ export function applyBgmVolume(): void {
 // ループ再生する。すでに同じ曲が流れていればそのまま続ける。空文字なら止める。
 export function playBgm(file: string): void {
   if (file && file === current && audio && !fadeTimer) {
-    void audio.play().catch(() => {});
+    resumeBgm();
     return;
   }
   halt();
@@ -61,6 +61,8 @@ export function pauseBgm(): void {
 }
 
 export function resumeBgm(): void {
+  // 音量を Web Audio 経由で調整する端末では再生経路も中断から復帰させる。
+  if (gain) audioContext();
   if (audio) void audio.play().catch(() => {});
 }
 
@@ -85,6 +87,7 @@ function halt(): void {
   fadeTimer = 0;
   audio?.pause();
   audio = null;
+  gain?.disconnect();
   gain = null;
   current = "";
 }
