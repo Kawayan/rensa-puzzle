@@ -1,0 +1,81 @@
+<!-- 実機計測用に生成した index.html だけに入る。 -->
+<dialog id="bench" class="sheet" aria-labelledby="benchTitle">
+  <h2 id="benchTitle">描画間隔の計測</h2>
+  <p id="status" role="status">準備中…</p>
+  <div class="stack">
+    <button type="button" class="btn btn-main" id="withSound" disabled>アクア・音量10</button>
+    <button type="button" class="btn" id="muted" disabled>消音</button>
+  </div>
+</dialog>
+<style>
+  #status { white-space: pre-line; font-variant-numeric: tabular-nums; }
+</style>
+<script type="module">
+  import { measure, summarize } from "./frame-sample.mjs";
+
+  const bench = document.querySelector("#bench");
+  const status = document.querySelector("#status");
+  const buttons = [...bench.querySelectorAll("button")];
+  bench.addEventListener("cancel", (e) => e.preventDefault());
+  bench.showModal();
+
+  // この計測ページ内だけで設定・記録を完結させる。初期化できない場合はゲームを起動しない。
+  const memory = new Map([["puzzle-bgm", ""], ["puzzle-calm", "off"], ["puzzle-vibrate", "off"]]);
+  Object.defineProperty(window, "localStorage", { value: {
+    getItem: (key) => memory.get(key) ?? null,
+    setItem: (key, value) => memory.set(key, value),
+  } });
+  const { settings } = await import("./dist/settings.js");
+  const app = await import("./dist/app.js");
+  const { stopAllSounds } = await import("./dist/sound.js");
+  const quick = new URLSearchParams(location.search).has("quick");
+  const duration = quick ? 6000 : 30000;
+  const runs = quick ? 1 : 3;
+  status.textContent = "同じ盤面で" + duration / 1000 + "秒 × " + runs + "回。音量にご注意ください。計測中は画面に触れず、中止するときは一時停止を押してください。";
+  for (const button of buttons) {
+    button.disabled = false;
+    button.onclick = () => run(button);
+  }
+
+  async function run(button) {
+    bench.close();
+    const lines = [button.textContent + "　" + innerWidth + "×" + innerHeight];
+    settings.seVolume = button.id === "muted" ? 0 : 10;
+    let interrupted = false;
+    document.addEventListener("visibilitychange", () => { interrupted = true; });
+    window.addEventListener("resize", () => { interrupted = true; });
+    document.getElementById("field").addEventListener("pointerdown", (e) => {
+      if (e.isTrusted) interrupted = true;
+    });
+    try {
+      for (let n = 1; n <= runs; n++) {
+        if (n > 1) {
+          document.getElementById("pauseBtn").click();
+          document.getElementById("retryBtn").click();
+        }
+        const random = Math.random;
+        Math.random = () => 0;
+        try { document.getElementById(n === 1 ? "startBtn" : "confirmOkBtn").click(); }
+        finally { Math.random = random; }
+        document.getElementById("scoreLabel").textContent = "計測 " + n + "/" + runs;
+        while (app.screen === "intro") await new Promise(requestAnimationFrame);
+        if (app.screen !== "play" || app.game.seed !== 0) throw new Error("開始できませんでした");
+        const { intervals, maxChain, audio } = await measure(duration);
+        if (interrupted || maxChain < 2 || audio !== "running") throw new Error("計測条件が変わりました");
+        const { within34Pct, p95Ms, maxMs } = summarize(intervals);
+        lines.push(n + "回目　34ms以内 " + within34Pct + "%\np95 " + p95Ms + "ms　最大 " + maxMs + "ms");
+      }
+    } catch (error) {
+      lines.push("中止　" + error.message);
+    } finally {
+      if (app.screen === "play") document.getElementById("pauseBtn").click();
+      stopAllSounds();
+      for (const dialog of document.querySelectorAll("dialog[open]")) dialog.close();
+      status.textContent = lines.join("\n\n");
+      buttons[0].textContent = "条件を選び直す";
+      buttons[0].onclick = () => location.reload();
+      buttons[1].hidden = true;
+      bench.showModal();
+    }
+  }
+</script>
