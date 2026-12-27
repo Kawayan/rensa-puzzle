@@ -59,6 +59,7 @@ export const confirmOkBtn = el<HTMLButtonElement>("confirmOkBtn");
 
 export const resultDialog = el<HTMLDialogElement>("resultDialog");
 export const resultTitleEl = el("resultTitle");
+export const saveWarningEl = el("saveWarning");
 export const finalScoreEl = el("finalScore");
 export const finalChainEl = el("finalChain");
 export const finalClearedEl = el("finalCleared");
@@ -70,6 +71,7 @@ export const titleBtn = el<HTMLButtonElement>("titleBtn");
 
 // 記録・遊び方・設定
 export const recordsDialog = el<HTMLDialogElement>("recordsDialog");
+export const recordsTitleEl = el("recordsTitle");
 export const recordsRankingEl = el<HTMLOListElement>("recordsRanking");
 export const recordsEmptyEl = el("recordsEmpty");
 export const howtoDialog = el<HTMLDialogElement>("howtoDialog");

@@ -115,12 +115,15 @@
   <dialog class="sheet" id="resultDialog" aria-labelledby="resultTitle">
     <h2 id="resultTitle">タイムアップ</h2>
     <p class="result-score"><span id="finalScore">0</span><small>点</small></p>
-    <dl class="result-stats">
-      <div><dt>最大連鎖</dt><dd id="finalChain"></dd></div>
-      <div><dt>消した数</dt><dd id="finalCleared"></dd></div>
-      <div><dt>レベル</dt><dd id="finalLevel"></dd></div>
-      <div><dt>時間</dt><dd id="finalTime"></dd></div>
-    </dl>
+    <div>
+      <dl class="result-stats">
+        <div><dt>最大連鎖</dt><dd id="finalChain"></dd></div>
+        <div><dt>消した数</dt><dd id="finalCleared"></dd></div>
+        <div><dt>レベル</dt><dd id="finalLevel"></dd></div>
+        <div><dt>時間</dt><dd id="finalTime"></dd></div>
+      </dl>
+      <p id="saveWarning" class="empty" role="status" hidden>端末に保存できませんでした。記録はこのページを開いている間だけ残ります。</p>
+    </div>
     <ol class="ranking" id="resultRanking" aria-label="ベスト10"></ol>
     <div class="row">
       <button type="button" class="btn" id="titleBtn">タイトルへ</button>

@@ -12,11 +12,12 @@ export function readItem(key: string): string | null {
   }
 }
 
-export function writeItem(key: string, value: string): void {
+export function writeItem(key: string, value: string): boolean {
   try {
     localStorage.setItem(key, value);
+    return true;
   } catch {
-    /* 保存できなくても遊べる */
+    return false;
   }
 }
 
@@ -38,24 +39,52 @@ function toEntry(raw: unknown): ScoreEntry | null {
   return null;
 }
 
-export function loadBest10(): ScoreEntry[] {
+function parseScores(raw: string | null): ScoreEntry[] {
   try {
-    const parsed = JSON.parse(readItem(SCORE_KEY) ?? "[]") as unknown;
+    const parsed = JSON.parse(raw ?? "[]") as unknown;
     if (!Array.isArray(parsed)) return [];
     return parsed
       .map(toEntry)
-      .filter((e): e is ScoreEntry => e !== null && e.score > 0)
-      .slice(0, MAX_RANKS);
+      .filter((e): e is ScoreEntry => e !== null && Number.isFinite(e.score) && e.score > 0);
   } catch {
     return [];
   }
 }
 
+// このページで最後に読めた記録と、まだ端末に書けていない記録を分けて持つ。
+let stored: ScoreEntry[] = [];
+let pending: ScoreEntry[] = [];
+
+export function hasUnsavedScores(): boolean {
+  return pending.length > 0;
+}
+
+function snapshot(): { ranking: ScoreEntry[]; readable: boolean } {
+  let readable = true;
+  try {
+    stored = parseScores(localStorage.getItem(SCORE_KEY));
+  } catch {
+    // 読めなかった場合は保存先に既存の記録が残っている可能性があり、上書きできない。
+    readable = false;
+  }
+  const ranking = [...stored, ...pending].sort((a, b) => b.score - a.score).slice(0, MAX_RANKS);
+  pending = pending.filter((e) => ranking.includes(e));
+  return { ranking, readable };
+}
+
+export function loadBest10(): ScoreEntry[] {
+  return snapshot().ranking;
+}
+
 // 記録を追加し、今回の順位(0始まり。圏外と0点は -1)と一緒に返す
-export function saveBest10(entry: ScoreEntry): { ranking: ScoreEntry[]; rank: number } {
-  const entries = loadBest10();
-  if (entry.score <= 0) return { ranking: entries, rank: -1 };
-  const ranking = [...entries, entry].sort((a, b) => b.score - a.score).slice(0, MAX_RANKS);
-  writeItem(SCORE_KEY, JSON.stringify(ranking));
-  return { ranking, rank: ranking.indexOf(entry) };
+export function saveBest10(entry: ScoreEntry): { ranking: ScoreEntry[]; rank: number; saved: boolean } {
+  const current = { ...entry };
+  if (Number.isFinite(current.score) && current.score > 0) pending.push(current);
+  const { ranking, readable } = snapshot();
+  // 書き込みが復旧したら、前回までの未保存分も一緒に残す。
+  if (readable && hasUnsavedScores() && writeItem(SCORE_KEY, JSON.stringify(ranking))) {
+    stored = ranking;
+    pending = [];
+  }
+  return { ranking, rank: ranking.indexOf(current), saved: !hasUnsavedScores() };
 }

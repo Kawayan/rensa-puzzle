@@ -7,8 +7,8 @@ import {
   confirmCancelBtn, confirmDialog, confirmOkBtn, confirmTextEl, confirmTitleEl, fieldEl,
   finalChainEl, finalClearedEl, finalLevelEl, finalScoreEl, finalTimeEl, howtoBtn, howtoDialog, introEl,
   logoEl, notesRankingEl, notesRulesEl, patternsEl, pauseBtn, pauseDialog, pauseSettingsBtn, quitBtn, readyEl, recordsBtn,
-  recordsDialog, recordsEmptyEl, recordsRankingEl, resultDialog, resultRankingEl, resultTitleEl,
-  resumeBtn, retryBtn, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
+  recordsDialog, recordsEmptyEl, recordsRankingEl, recordsTitleEl, resultDialog, resultRankingEl, resultTitleEl,
+  resumeBtn, retryBtn, saveWarningEl, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
   titleBestEl, titleBtn, titleRankingEl, versionEl, vibrateEl, vibrateLabelEl,
 } from "./dom.js";
 import { applyBgmVolume, loadTracks, pauseBgm, playBgm, resumeBgm, stopBgm, trackLabel } from "./bgm.js";
@@ -26,7 +26,7 @@ import {
   applySeVolume, playCount, playDrop, playGameOver, playGrab, playHeartbeat, playLand, playMatch,
   playMilestone, playRecord, playStart, playSwap, playUi, playVanish, unlockAudio,
 } from "./sound.js";
-import { loadBest10, saveBest10 } from "./storage.js";
+import { hasUnsavedScores, loadBest10, saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
 import { BoardView, INTRO_MS } from "./view.js";
 
@@ -107,7 +107,7 @@ function showTitle(): void {
   const ranking = loadBest10();
   const best = ranking[0];
   titleBestEl.innerHTML = best
-    ? `自己ベスト <b>${formatNumber(best.score)}</b>`
+    ? `自己ベスト <b>${formatNumber(best.score)}</b>${hasUnsavedScores() ? "（未保存あり）" : ""}`
     : "同じ色を5個以上つなげて消そう";
   renderRanking(titleRankingEl, ranking, -1);
   notesRankingEl.hidden = !best;
@@ -183,8 +183,9 @@ function finish(): void {
 
 function showResult(): void {
   const previous = loadBest10()[0]?.score ?? 0;
-  const { ranking, rank } = saveBest10({ score: game.score, maxChain: game.maxChain });
-  const record = rank === 0 && previous > 0 && game.score > previous;
+  const { ranking, rank, saved } = saveBest10({ score: game.score, maxChain: game.maxChain });
+  saveWarningEl.hidden = saved;
+  const record = saved && rank === 0 && previous > 0 && game.score > previous;
   resultDialog.classList.toggle("record", record);
   resultTitleEl.textContent = record ? "自己ベスト更新!" : "タイムアップ";
   finalChainEl.textContent = String(game.maxChain);
@@ -375,6 +376,7 @@ howtoBtn.addEventListener("click", () => {
 recordsBtn.addEventListener("click", () => {
   playUi();
   const entries = loadBest10();
+  recordsTitleEl.textContent = hasUnsavedScores() ? "ベスト10（未保存あり）" : "ベスト10";
   renderRanking(recordsRankingEl, entries, -1);
   recordsEmptyEl.hidden = entries.length > 0;
   recordsDialog.showModal();
