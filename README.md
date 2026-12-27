@@ -70,13 +70,13 @@ npm test         # ビルドと単体テスト（Node.js 20.19 以上）
 
 ### 公開前の確認
 
-GitHub Pages の公開処理では Node.js 24 を使い、単体テストと配布用ファイルのブラウザテストが通ってから `scripts/out/pages/` を公開します。ローカルでも次の順で確認できます。
+GitHub Actions の「Verify game and deploy to Pages」は、プルリクエストと通常の手動実行では検証だけを行います。`main` へのプッシュ時、または手動実行で公開を選んだ場合に限り、検証を通過した `scripts/out/pages/` を GitHub Pages に公開します。
+
+ローカルでも同じ手順で確認できます。CI では Node.js 24 を使います。
 
 ```bash
 npx playwright install chromium --only-shell  # 初回のみ
-npm test
-npm run stage:pages
-npm run test:browser
+npm run verify:pages  # ビルド・単体テスト → 配布用ファイル作成 → ブラウザテスト
 ```
 
 インストール済みの Chromium を使う場合は、初回のダウンロードを省き、環境変数 `CHROMIUM_PATH` に実行ファイルのパスを指定します。ブラウザテストは配布用フォルダを `/rensa-puzzle/` 配下に見立てて実行します。変更後はビルドと配布用フォルダの作成からやり直してください。
