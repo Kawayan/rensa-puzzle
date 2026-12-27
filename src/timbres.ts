@@ -3,7 +3,7 @@
 import type { SeTheme } from "./settings.js";
 
 export const SAMPLE_RATE = 48000;
-const LENGTH = { tap: 0.17, note: 0.68, burst: 0.42, impact: 0.23, pulse: 0.18 };
+const LENGTH = { tap: 0.17, note: 0.68, burst: 0.42, impact: 0.23, tail: 1.04, pulse: 0.18 };
 export type Sample = keyof typeof LENGTH;
 
 export function synthesize(theme: SeTheme, sample: Sample): Float32Array {
@@ -86,6 +86,33 @@ export function synthesize(theme: SeTheme, sample: Sample): Float32Array {
     } else {
       chip(262, 0.66, 0.056, 0, 0.5);
       chip(131, 0.48, 0.12, 0.019, 0.5);
+    }
+  } else if (sample === "tail") {
+    // 連鎖の余韻。打点より遅く立ち上げ、わずかにずらした共鳴でうねりを作る。
+    partial(522, 0.69, 0.96, 0, 0.075);
+    partial(525, 0.51, 0.88, 0.007, 0.088);
+    switch (theme) {
+      case "aqua":
+        partial(1046.5, 0.37, 0.71, 0.021, 0.094, 1002, 0.041);
+        noise(600, 5300, 0.67, 0.76, 0, 0.09);
+        droplet(1568, 0.25, 0.33, 0.164);
+        droplet(2093, 0.15, 0.24, 0.219);
+        break;
+      case "crystal":
+        partial(1046.5, 0.47, 0.88, 0.012, 0.076);
+        partial(1569, 0.31, 0.75, 0.029, 0.063);
+        partial(2101, 0.19, 0.72, 0.05, 0.09);
+        break;
+      case "wood":
+        partial(261.6, 0.88, 0.74, 0, 0.048);
+        partial(784, 0.33, 0.49, 0.019, 0.052);
+        noise(350, 2400, 1.1, 0.48, 0.024, 0.041);
+        break;
+      case "retro":
+        chip(1046.5, 0.61, 0.39, 0.095, 0.5);
+        chip(784, 0.41, 0.35, 0.19, 0.25);
+        chip(1046.5, 0.24, 0.32, 0.285, 0.5);
+        break;
     }
   } else if (sample === "burst") {
     // 消去音の粒。主旋律を隠さず、素材がほどけていく細かい音を作る。

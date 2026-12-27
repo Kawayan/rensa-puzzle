@@ -81,7 +81,7 @@ test("終了音の読み込みに失敗したら合成音を使い、次のゲ�
 });
 
 test("音色ごとに異なる波形を生成し、全素材が無音から始まり無音に戻る", () => {
-  for (const name of ["note", "tap", "burst", "impact", "pulse"]) {
+  for (const name of ["note", "tap", "burst", "impact", "tail", "pulse"]) {
     const signatures = new Set();
     for (const theme of ["aqua", "crystal", "wood", "retro"]) {
       const wave = synthesize(theme, name);
@@ -89,7 +89,7 @@ test("音色ごとに異なる波形を生成し、全素材が無音から始�
       assert.ok(wave.every((x) => Number.isFinite(x) && Math.abs(x) <= 1));
       const rms = Math.sqrt(wave.reduce((sum, x) => sum + x * x, 0) / wave.length);
       assert.ok(rms > 0.025 && rms < 0.4);
-      signatures.add(wave.slice(0, 1200).join(","));
+      signatures.add(wave.filter((_, i) => i % 64 === 0).join(","));
     }
     assert.equal(signatures.size, name === "pulse" ? 1 : 4);
   }

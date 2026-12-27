@@ -63,7 +63,7 @@ export function unlockAudio(): void {
   const c = audioContext();
   // カウント音はすぐ鳴らし、残りの素材は開始演出中に1フレームずつ準備する。
   if (settings.seVolume > 0) {
-    const queue: Sample[] = ["note", "impact", "burst", "pulse"];
+    const queue: Sample[] = ["note", "impact", "burst", "tail", "pulse"];
     const prepare = (): void => {
       bufferFor(c, queue.shift()!);
       if (queue.length) requestAnimationFrame(prepare);
@@ -132,10 +132,10 @@ function sound(c: AudioContext, group: Group, buffer: AudioBuffer, when: number,
 
 // 同じピークでも短く減衰する音は小さく聞こえるため、素材ごとに補正する。
 const TRIM = {
-  aqua:    { tap: 1,    note: 1,    burst: 1,    impact: 1,    pulse: 1 },
-  crystal: { tap: 1.02, note: 0.99, burst: 0.89, impact: 1,    pulse: 1 },
-  wood:    { tap: 1.25, note: 1.29, burst: 1.22, impact: 1.14, pulse: 1 },
-  retro:   { tap: 1.35, note: 1.19, burst: 0.95, impact: 0.95, pulse: 1 },
+  aqua:    { tap: 1,    note: 1,    burst: 1,    impact: 1,    tail: 1,    pulse: 1 },
+  crystal: { tap: 1.02, note: 0.99, burst: 0.89, impact: 1,    tail: 0.88, pulse: 1 },
+  wood:    { tap: 1.25, note: 1.29, burst: 1.22, impact: 1.14, tail: 1.22, pulse: 1 },
+  retro:   { tap: 1.35, note: 1.19, burst: 0.95, impact: 0.95, tail: 1,    pulse: 1 },
 };
 
 // 一つの出来事の打点・響き・余韻は開始時刻を共有する。delay は秒、pan は中央が 0。
@@ -198,6 +198,12 @@ export function playMatch(chain: number, pan = 0, refill = false): void {
   if (allow("match", refill ? 65 : 42)) match(cue("game", pan), chain, refill);
 }
 
+// 反射の到達時間と音程を左右で少しずらし、中央の打点を残して奥行きを出す。
+function resonance(hit: Hit, pitch: number, gain: number, delay: number): void {
+  hit("tail", pitch - 0.07, gain, delay, -0.66);
+  hit("tail", pitch + 0.07, gain, delay + 0.017, 0.66);
+}
+
 function vanish(hit: Hit, count: number, chain: number): void {
   const tier = clearTier(chain);
   const pitch = RISE[tier]!;
@@ -207,6 +213,7 @@ function vanish(hit: Hit, count: number, chain: number): void {
   hit("burst", pitch * 0.5, 0.141 + size * 0.049, 0.006, -0.18);
   hit("note", pitch - 5, 0.125, 0.019, 0.13);
   if (tier >= 1) hit("note", pitch + 2, 0.123, 0.061, -0.32);
+  if (tier >= 1) resonance(hit, pitch - 5, 0.022 * tier, 0.054);
   if (tier >= 2) hit("note", pitch + 7, 0.109, 0.105, 0.44);
   if (tier >= 3) {
     hit("note", pitch + 11, 0.078, 0.143, -0.42);
@@ -247,6 +254,7 @@ export function playMilestone(): void {
   [0, 7, 12, 16, 19].forEach((n, i) =>
     hit("note", n, 0.142, 0.17 + i * 0.052, (i - 2) * 0.26));
   hit("burst", 7, 0.093, 0.37, -0.36);
+  resonance(hit, 0, 0.065, 0.31);
 }
 
 export function playGameOver(): void {
@@ -269,6 +277,7 @@ export function playRecord(): void {
   hit("note", 7, 0.12, 0.282, -0.4);
   hit("burst", 3, 0.105, 0.276, -0.54);
   hit("note", 12, 0.044, 0.43, -0.58);
+  resonance(hit, 0, 0.065, 0.25);
 }
 
 // 試聴はゲーム本体の音を短く並べる。ゲームの間引き処理や記録に干渉しない。
