@@ -104,6 +104,21 @@ test("小画面で説明を開き直し、回転後も盤面の四隅を操作�
   }
 });
 
+test("開始直後はメニューが無効になり、終了音の取得に失敗しても結果に進める", async (t) => {
+  const page = await open(t);
+  await page.tap("#recordsBtn");
+  await page.tap("#recordsDialog button");
+  const url = base + "sounds/gameover.mp3";
+  await page.route(url, (route) => route.fulfill({ status: 503 }));
+  const sound = page.waitForResponse(url);
+  await page.click("#startBtn");
+  assert.ok(await page.locator("#intro").evaluate((menu) => menu.inert));
+  assert.equal((await sound).status(), 503);
+  await screen(page, "play");
+  await finish(page, 0);
+  assert.ok(await page.isVisible("#againBtn"));
+});
+
 test("Escは1回で停止。設定の閉じ方にかかわらずBGMの試聴が止まり、選曲は残る", async (t) => {
   const page = await open(t, 1280, 720);
   await page.click("#settingsBtn");
@@ -196,11 +211,19 @@ test("練習は同じ盤面と予告で始まり、通常プレイだけが自�
   await page.keyboard.press("ArrowUp");
   await page.keyboard.press("ArrowUp");
   assert.equal(await page.evaluate(() => window.app.view.cursor), 28);
+  await page.keyboard.press("Space");
+  await page.keyboard.press("ArrowRight");
+  await page.keyboard.press("Space");
+  assert.notDeepEqual(await board(), initial);
   await finish(page, 10);
   await page.focus("#practiceBtn");
   await page.keyboard.press("Enter");
   await screen(page, "play");
   assert.deepEqual(await board(), initial);
+  assert.ok(await page.evaluate(() => {
+    const { game } = window.app;
+    return game.score === 0 && game.chain === 0 && game.maxChain === 0 && game.timeLeft > 0;
+  }));
   assert.match(await page.textContent("#scoreLabel"), /記録対象外/);
   assert.equal(await page.textContent("#score"), "0");
   await page.keyboard.press("Space");
