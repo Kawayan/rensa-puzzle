@@ -1,47 +1,75 @@
-// Web Audio API による効果音。
-// すべての音は1本のバス(音量 → コンプレッサー)を通り、連鎖で音が重なっても割れない。
-
-import {
-  clearTier,
-  MILESTONE_CHAIN_INTERVAL,
-  SOUND_MATCH_ATTACK_S,
-  SOUND_MATCH_DECAY_S,
-  SOUND_MATCH_GAIN,
-  SOUND_MATCH_NOTE_DELAY_S,
-  SOUND_MATCH_PITCH_RISE,
-  SOUND_VANISH_FREQ_HI,
-  SOUND_VANISH_FREQ_LO,
-  SOUND_VANISH_GAIN,
-  SOUND_VANISH_SWEEP_S,
-} from "./constants.js";
+// 効果音は短い素材を再利用し、Web Audio の時計で重ねる。BGM は別系統。
+import { clearTier } from "./constants.js";
 import { VOLUME_STEPS, settings } from "./settings.js";
+import { SAMPLE_RATE, synthesize } from "./timbres.js";
+import type { Sample } from "./timbres.js";
 
 let ctx: AudioContext | null = null;
-let bus: GainNode | null = null;
+let bus: DynamicsCompressorNode;
+let volume: GainNode;
 let gameOverBuffer: AudioBuffer | null = null;
 let loadingGameOver = false;
-const resultSounds = new Set<AudioScheduledSourceNode>();
+const buffers = new Map<string, AudioBuffer>();
+
+type Group = "game" | "milestone" | "ui" | "preview" | "result";
+interface Voice {
+  source: AudioBufferSourceNode;
+  level: GainNode;
+  group: Group;
+}
+
+const voices = new Set<Voice>();
+const MAX_VOICES = 32;
 
 export function audioContext(): AudioContext {
   if (!ctx) {
     ctx = new AudioContext({ latencyHint: "interactive" });
-    const comp = ctx.createDynamicsCompressor();
-    comp.threshold.value = -14;
-    comp.ratio.value = 6;
-    comp.attack.value = 0.002;
-    comp.release.value = 0.12;
-    bus = ctx.createGain();
-    bus.connect(comp).connect(ctx.destination);
-    applySeVolume();
+    bus = ctx.createDynamicsCompressor();
+    bus.threshold.value = -13;
+    bus.knee.value = 10;
+    bus.ratio.value = 8;
+    bus.attack.value = 0.002;
+    bus.release.value = 0.135;
+    volume = ctx.createGain();
+    volume.gain.value = seLevel();
+    bus.connect(volume).connect(ctx.destination);
   }
   if (ctx.state !== "running") void ctx.resume();
   return ctx;
 }
 
-// ユーザー操作の中で呼び、以後の音を遅れなく鳴らせるようにする
+// コンプレッサーの後で音量を調整し、小音量でも強弱を保つ。
+const seLevel = (): number => 0.78 * settings.seVolume / VOLUME_STEPS;
+
+export function applySeVolume(): void {
+  if (!ctx) return;
+  volume.gain.setTargetAtTime(seLevel(), ctx.currentTime, 0.005);
+  if (settings.seVolume === 0) stopSounds();
+}
+
+function bufferFor(c: AudioContext, name: Sample): AudioBuffer {
+  const key = name === "pulse" ? name : settings.seTheme + "/" + name;
+  let buffer = buffers.get(key);
+  if (!buffer) {
+    const wave = synthesize(settings.seTheme, name);
+    buffer = c.createBuffer(1, wave.length, SAMPLE_RATE);
+    buffer.getChannelData(0).set(wave);
+    buffers.set(key, buffer);
+  }
+  return buffer;
+}
+
 export function unlockAudio(): void {
   const c = audioContext();
-  // タイトルで操作音を鳴らすと、ゲーム開始前に AudioContext が作られている。
+  // カウント音はすぐ鳴らし、残りの素材は開始演出中に1フレームずつ準備する。
+  if (settings.seVolume > 0) {
+    const queue: Sample[] = ["note", "impact", "burst", "pulse"];
+    const prepare = (): void => {
+      bufferFor(c, queue.shift()!);
+      if (queue.length) requestAnimationFrame(prepare);
+    };
+    requestAnimationFrame(prepare);
+  }
   if (!gameOverBuffer && !loadingGameOver) void loadGameOver(c);
 }
 
@@ -57,159 +85,200 @@ async function loadGameOver(c: AudioContext): Promise<void> {
   }
 }
 
-export function applySeVolume(): void {
-  if (bus) bus.gain.value = settings.seVolume / VOLUME_STEPS;
+function fade(voice: Voice): void {
+  // 試聴を連打しても波形が途中で切れないよう、予約済みの音も含めて短く消す。
+  const now = voice.source.context.currentTime;
+  voice.level.gain.setTargetAtTime(0, now, 0.002);
+  voice.source.stop(now + 0.012);
+  voices.delete(voice);
 }
 
-interface Tone {
-  hz: number;
-  to?: number;         // 終わりの高さ(省略時は一定)
-  at?: number;         // 鳴らし始めるまでの遅れ(秒)
-  dur: number;
-  gain: number;
-  attack?: number;
-  type?: OscillatorType;
-  result?: boolean;
+function stopSounds(group?: Group): void {
+  for (const v of voices) if (!group || v.group === group) fade(v);
 }
 
-function tone({ hz, to, at = 0, dur, gain, attack = 0.004, type = "sine", result }: Tone): void {
-  if (settings.seVolume === 0) return;
-  const c = audioContext();
-  const t = c.currentTime + at;
-  const osc = c.createOscillator();
-  const g = c.createGain();
-  osc.type = type;
-  osc.frequency.setValueAtTime(hz, t);
-  if (to !== undefined) osc.frequency.exponentialRampToValueAtTime(to, t + dur);
-  g.gain.setValueAtTime(0, t);
-  g.gain.linearRampToValueAtTime(gain, t + attack);
-  g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
-  osc.connect(g).connect(bus!);
-  osc.start(t);
-  osc.stop(t + dur + 0.02);
-  if (result) trackResultSound(osc);
+export const stopResultSounds = (): void => stopSounds("result");
+export const stopPreview = (): void => stopSounds("preview");
+export function stopGameSounds(): void {
+  stopSounds("game");
+  stopSounds("milestone");
 }
 
-// ---- 操作 ----
-export const playGrab = (): void => tone({ hz: 520, to: 680, dur: 0.05, gain: 0.07 });
-export const playDrop = (): void => tone({ hz: 360, to: 240, dur: 0.06, gain: 0.07 });
-export const playUi = (): void => tone({ hz: 620, to: 820, dur: 0.07, gain: 0.08, type: "triangle" });
-
-// 入れ替え音。つながった枚数が増えるほど高くなり、あと何枚かが耳で分かる
-const SWAP_SCALE = [392, 440, 523, 659, 784];
-let lastSwapAt = 0;
-export function playSwap(linked: number): void {
-  const now = performance.now();
-  if (now - lastSwapAt < 28) return;
-  lastSwapAt = now;
-  tone({ hz: SWAP_SCALE[Math.min(linked, SWAP_SCALE.length) - 1]!, dur: 0.055, gain: 0.06, type: "triangle" });
-}
-
-// ---- 進行 ----
-// 5個以上つながった時: 明るいアルペジオ。
-// MILESTONE_CHAIN_INTERVAL チェーンごとに和音と音色を切り替え、tier内は最大30%の音程上昇に抑える。
-const MATCH_TIERS: { freqs: readonly number[]; type: OscillatorType }[] = [
-  { freqs: [523, 659, 784], type: "triangle" }, // C major  (やわらかい)
-  { freqs: [349, 440, 523], type: "sine" },     // F major  (まろやか・低め)
-  { freqs: [392, 494, 587], type: "triangle" }, // G major  (明るい)
-  { freqs: [440, 554, 659], type: "sine" },     // A major  (きらびやか)
-];
-export function playMatch(chain: number): void {
-  const tier = MATCH_TIERS[Math.floor(chain / MILESTONE_CHAIN_INTERVAL) % MATCH_TIERS.length]!;
-  const pitch = 1 + ((chain % MILESTONE_CHAIN_INTERVAL) / MILESTONE_CHAIN_INTERVAL) * SOUND_MATCH_PITCH_RISE;
-  tier.freqs.forEach((hz, i) => {
-    tone({
-      hz: hz * pitch,
-      at: i * SOUND_MATCH_NOTE_DELAY_S,
-      dur: SOUND_MATCH_DECAY_S,
-      gain: SOUND_MATCH_GAIN,
-      attack: SOUND_MATCH_ATTACK_S,
-      type: tier.type,
-    });
-  });
-}
-
-// パネル消失時: 高音から低音へのすっきりしたスウィープに、泡のはじける音を添える。
-// 連鎖が伸びると全体の音程が上がり、重なる和音も厚くなる
-const VANISH_VOICES: readonly { pitch: number; chord: readonly number[]; gain: number }[] = [
-  { pitch: 1, chord: [], gain: 0 },
-  { pitch: 2 ** (2 / 12), chord: [7, 12], gain: 0.055 },
-  { pitch: 2 ** (4 / 12), chord: [0, 7, 12], gain: 0.054 },
-  { pitch: 2 ** (7 / 12), chord: [0, 4, 7, 12], gain: 0.049 },
-];
-export function playVanish(count: number, chain: number): void {
-  const tier = clearTier(chain);
-  const { pitch, chord, gain } = VANISH_VOICES[tier]!;
-  tone({
-    hz: SOUND_VANISH_FREQ_HI * pitch,
-    to: SOUND_VANISH_FREQ_LO * pitch,
-    dur: SOUND_VANISH_SWEEP_S,
-    gain: SOUND_VANISH_GAIN,
-    type: tier >= 2 ? "triangle" : "sine",
-  });
-  chord.forEach((semitones, i) => {
-    tone({
-      hz: 440 * pitch * 2 ** (semitones / 12),
-      at: 0.035 + i * 0.039,
-      dur: 0.22 + tier * 0.025,
-      gain,
-      attack: 0.012,
-      type: i === 0 && tier >= 2 ? "triangle" : "sine",
-    });
-  });
-  for (let i = 0; i < Math.min(6, Math.ceil(count / 2)); i++) {
-    const hz = 900 + Math.random() * 900;
-    tone({ hz, to: hz * 1.7, at: 0.02 + Math.random() * 0.14, dur: 0.035, gain: 0.05 });
+function sound(c: AudioContext, group: Group, buffer: AudioBuffer, when: number,
+               gain: number, semitones: number, pan: number): void {
+  if (voices.size >= MAX_VOICES) {
+    // 重なった通常音から先に消し、発音待ちの節目の音を守る。
+    const oldest = [...voices].find((v) => v.group === "game") ?? voices.values().next().value!;
+    fade(oldest);
   }
+  const source = c.createBufferSource();
+  source.buffer = buffer;
+  source.playbackRate.value = 2 ** (semitones / 12);
+  const level = c.createGain();
+  level.gain.value = gain;
+  source.connect(level);
+  if (buffer.numberOfChannels === 1 && c.createStereoPanner) {
+    const position = c.createStereoPanner();
+    position.pan.value = Math.max(-0.82, Math.min(0.82, pan));
+    level.connect(position).connect(bus);
+  } else {
+    level.connect(bus);
+  }
+  const voice = { source, level, group };
+  voices.add(voice);
+  source.onended = () => { voices.delete(voice); };
+  source.start(when);
 }
 
-export const playLand = (): void => tone({ hz: 150, to: 70, dur: 0.07, gain: 0.12 });
+// 同じピークでも短く減衰する音は小さく聞こえるため、素材ごとに補正する。
+const TRIM = {
+  aqua:    { tap: 1,    note: 1,    burst: 1,    impact: 1,    pulse: 1 },
+  crystal: { tap: 1.02, note: 0.99, burst: 0.89, impact: 1,    pulse: 1 },
+  wood:    { tap: 1.25, note: 1.29, burst: 1.22, impact: 1.14, pulse: 1 },
+  retro:   { tap: 1.35, note: 1.19, burst: 0.95, impact: 0.95, pulse: 1 },
+};
 
-export function playMilestone(): void {
-  [523, 659, 784, 1047, 1319].forEach((hz, i) =>
-    tone({ hz, at: i * 0.06, dur: 0.4, gain: 0.13, type: "triangle" }));
+// 一つの出来事の打点・響き・余韻は開始時刻を共有する。delay は秒、pan は中央が 0。
+type Hit = (sample: Sample, semitones: number, gain: number, delay?: number, pan?: number) => void;
+function cue(group: Group, pan = 0, after = 0): Hit {
+  if (settings.seVolume === 0) return () => {};
+  const c = audioContext();
+  const start = c.currentTime + after;
+  const trim = TRIM[settings.seTheme];
+  return (name, pitch, gain, delay = 0, offset = 0) =>
+    sound(c, group, bufferFor(c, name), start + delay, gain * trim[name], pitch, pan + offset);
 }
 
-// 残り時間が少ない時の鼓動
+// 速いドラッグや同時成立では同じ音を重複させない。
+const last = { swap: -Infinity, match: -Infinity, land: -Infinity };
+function allow(event: keyof typeof last, gapMs: number): boolean {
+  const now = performance.now();
+  if (now - last[event] < gapMs) return false;
+  last[event] = now;
+  return true;
+}
+
+export function playUi(): void {
+  const hit = cue("ui");
+  hit("tap", 3, 0.124);
+  hit("tap", 10, 0.048, 0.033, 0.12);
+}
+
+export const playGrab = (): void => cue("game")("tap", 0, 0.12);
+export function playDrop(): void {
+  const hit = cue("game");
+  hit("tap", -7, 0.089);
+  hit("impact", 4, 0.052);
+}
+
+const SWAP_NOTES = [-5, -3, 0, 4, 7];
+let swapIndex = 0;
+export function playSwap(linked: number, pan = 0): void {
+  if (!allow("swap", 27)) return;
+  const step = Math.max(0, Math.min(linked - 1, SWAP_NOTES.length - 1));
+  // 同じ列を往復しても機械的な連打音にならない程度に打点を揺らす。
+  const detune = [0, 0.14, -0.19, 0.08, -0.1][swapIndex++ % 5]!;
+  cue("game", pan)("tap", SWAP_NOTES[step]! + detune, 0.074 + step * 0.006);
+}
+
+const RISE = [0, 2, 4, 7];
+function match(hit: Hit, chain: number, refill: boolean): void {
+  const pitch = RISE[clearTier(chain)]!;
+  if (refill) {
+    hit("tap", pitch + 7, 0.1);
+    hit("note", pitch + 12, 0.087, 0.042, 0.16);
+    return;
+  }
+  hit("note", pitch, 0.185);
+  hit("note", pitch + 7, 0.133, 0.057, -0.19);
+  hit("note", pitch + 12, 0.091, 0.108, 0.24);
+}
+
+export function playMatch(chain: number, pan = 0, refill = false): void {
+  if (allow("match", refill ? 65 : 42)) match(cue("game", pan), chain, refill);
+}
+
+function vanish(hit: Hit, count: number, chain: number): void {
+  const tier = clearTier(chain);
+  const pitch = RISE[tier]!;
+  const size = Math.min(1, count / 16);
+  // 消す枚数は打撃の重み、連鎖は余韻の高さと広がりで伝える。
+  hit("impact", 1 - size * 4, 0.155 + 0.068 * size);
+  hit("burst", pitch * 0.5, 0.141 + size * 0.049, 0.006, -0.18);
+  hit("note", pitch - 5, 0.125, 0.019, 0.13);
+  if (tier >= 1) hit("note", pitch + 2, 0.123, 0.061, -0.32);
+  if (tier >= 2) hit("note", pitch + 7, 0.109, 0.105, 0.44);
+  if (tier >= 3) {
+    hit("note", pitch + 11, 0.078, 0.143, -0.42);
+    hit("note", pitch + 14, 0.068, 0.183, 0.35);
+  }
+  if (count >= 8) hit("burst", pitch - 3, 0.066, 0.083, 0.52);
+}
+
+export function playVanish(count: number, chain: number, pan = 0): void {
+  vanish(cue("game", pan), count, chain);
+}
+
+export function playLand(): void {
+  if (!allow("land", 42)) return;
+  const hit = cue("game");
+  hit("impact", -2, 0.14);
+  hit("tap", -9, 0.044, 0.021, 0.15);
+}
+
 export function playHeartbeat(): void {
-  tone({ hz: 95, to: 55, dur: 0.12, gain: 0.3 });
-  tone({ hz: 80, to: 48, at: 0.14, dur: 0.12, gain: 0.2 });
+  const hit = cue("game");
+  hit("pulse", 0, 0.23);
+  hit("pulse", -3, 0.144, 0.145);
 }
 
-export const playCount = (): void => tone({ hz: 440, dur: 0.12, gain: 0.12, type: "triangle" });
-
+export const playCount = (): void => cue("game")("tap", -2, 0.16);
 export function playStart(): void {
-  tone({ hz: 523, dur: 0.14, gain: 0.13, type: "triangle" });
-  tone({ hz: 784, at: 0.08, dur: 0.3, gain: 0.15, type: "triangle" });
+  const hit = cue("game");
+  hit("impact", 2, 0.12);
+  hit("note", 0, 0.17);
+  hit("note", 7, 0.154, 0.082, 0.18);
+  hit("burst", 5, 0.06, 0.087, -0.26);
 }
 
-// 結果画面を離れる時、まだ鳴り始めていない自己ベスト更新音も止める。
-function trackResultSound(src: AudioScheduledSourceNode): void {
-  resultSounds.add(src);
-  src.onended = () => { resultSounds.delete(src); };
-}
-
-export function stopResultSounds(): void {
-  for (const src of resultSounds) src.stop();
-  resultSounds.clear();
+// 50連鎖の節目は消去音が広がった直後に鳴らす。
+export function playMilestone(): void {
+  const hit = cue("milestone");
+  [0, 7, 12, 16, 19].forEach((n, i) =>
+    hit("note", n, 0.142, 0.17 + i * 0.052, (i - 2) * 0.26));
+  hit("burst", 7, 0.093, 0.37, -0.36);
 }
 
 export function playGameOver(): void {
+  stopGameSounds();
   if (settings.seVolume === 0) return;
-  const c = audioContext();
   if (gameOverBuffer) {
-    const src = c.createBufferSource();
-    src.buffer = gameOverBuffer;
-    src.connect(bus!);
-    src.start();
-    trackResultSound(src);
+    const c = audioContext();
+    sound(c, "result", gameOverBuffer, c.currentTime, 0.48, 0, 0);
   } else {
-    [392, 330, 262].forEach((hz, i) =>
-      tone({ hz, at: i * 0.18, dur: 0.4, gain: 0.16, type: "triangle", result: true }));
+    const hit = cue("result");
+    [-5, -8, -12].forEach((n, i) => hit("note", n, 0.17, i * 0.16));
   }
 }
 
 export function playRecord(): void {
-  [659, 784, 1047, 784, 1047, 1319].forEach((hz, i) =>
-    tone({ hz, at: i * 0.09, dur: 0.3, gain: 0.12, type: "triangle", result: true }));
+  const hit = cue("result");
+  hit("impact", -3, 0.196);
+  [-5, 0, 4, 7, 12].forEach((n, i) =>
+    hit("note", n, 0.184, i * 0.068, (i % 2 ? -1 : 1) * i * 0.113));
+  hit("note", 7, 0.12, 0.282, -0.4);
+  hit("burst", 3, 0.105, 0.276, -0.54);
+  hit("note", 12, 0.044, 0.43, -0.58);
+}
+
+// 試聴はゲーム本体の音を短く並べる。ゲームの間引き処理や記録に干渉しない。
+export function previewTheme(): void {
+  stopPreview();
+  if (settings.seVolume === 0) return;
+  const hit = cue("preview");
+  hit("tap", 0, 0.12);
+  hit("tap", 4, 0.095, 0.097, -0.22);
+  match(cue("preview", -0.14, 0.218), 0, false);
+  vanish(cue("preview", 0.12, 0.558), 8, 5);
+  hit("impact", -2, 0.12, 0.808);
 }

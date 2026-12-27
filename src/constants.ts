@@ -56,20 +56,6 @@ export const HOLD_LIFT_TOUCH = 0.34;   // タッチ時に指の上へずらす�
 export const TIME_BAR_MID_RATIO = 0.5; // この割合を下回ると黄色になる
 export const TIME_BAR_LOW_RATIO = 0.2; // この割合を下回ると赤になる
 
-// ---- サウンド ----
-// マッチ音(アルペジオ)
-export const SOUND_MATCH_GAIN = 0.22;         // 音量
-export const SOUND_MATCH_ATTACK_S = 0.01;     // アタック時間(秒)
-export const SOUND_MATCH_DECAY_S = 0.22;      // ディケイ時間(秒)
-export const SOUND_MATCH_NOTE_DELAY_S = 0.07; // アルペジオのノート間隔(秒)
-export const SOUND_MATCH_PITCH_RISE = 0.30;   // 1ティアあたりの最大音程上昇率
-
-// 消失音(周波数スウィープ)
-export const SOUND_VANISH_FREQ_HI = 880;  // スウィープ開始周波数(Hz)
-export const SOUND_VANISH_FREQ_LO = 280;  // スウィープ終了周波数(Hz)
-export const SOUND_VANISH_SWEEP_S = 0.18; // スウィープ時間(秒)
-export const SOUND_VANISH_GAIN = 0.18;    // 音量
-
 export type Color = (typeof COLORS)[number];
 
 export interface Panel {
