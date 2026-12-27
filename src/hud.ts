@@ -35,6 +35,7 @@ export class Hud {
   private written = new Map<HTMLElement, string>();
   private shownScore = 0;
   private shownRatio = 1; // バーの見た目の長さ。回復時は遅れて追いつく
+  private recoveredMs = 0;
   private best = 0;
   private seaAt = -1;
 
@@ -42,6 +43,9 @@ export class Hud {
     this.best = best;
     this.shownScore = 0;
     this.shownRatio = 1;
+    this.recoveredMs = 0;
+    for (const animation of timebarPlusEl.getAnimations()) animation.cancel();
+    timebarPlusEl.textContent = "";
     chainEl.classList.remove("live");
     bestEl.classList.remove("beaten");
     this.text(bestEl, best > 0 ? `自己ベスト ${formatNumber(best)}` : "");
@@ -74,6 +78,10 @@ export class Hud {
     const band = ratio > TIME_BAR_MID_RATIO ? "high" : ratio > TIME_BAR_LOW_RATIO ? "mid" : "low";
     if (timebarEl.dataset["band"] !== band) timebarEl.dataset["band"] = band;
     this.text(timebarTextEl, String(Math.ceil(game.timeLeft / 1000)));
+    if (this.recoveredMs > 0) {
+      this.showRecovery(this.recoveredMs);
+      this.recoveredMs = 0;
+    }
     this.sea(SEA_EMPTY + (SEA_FULL - SEA_EMPTY) * ratio);
 
     if (game.chain > 0) chainLifeEl.style.transform = `scaleX(${game.chainLife})`;
@@ -94,6 +102,12 @@ export class Hud {
   }
 
   recover(ms: number): void {
+    // 1回の入れ替えで複数の組がつながっても、画面には合計だけを出す。
+    this.recoveredMs += ms;
+  }
+
+  private showRecovery(ms: number): void {
+    if (ms < 50) return; // 小数1桁で +0.0 になる場合は表示しない
     timebarPlusEl.textContent = `+${(ms / 1000).toFixed(1)}`;
     timebarPlusEl.animate(
       [{ opacity: 1, offset: 0 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 1 }],

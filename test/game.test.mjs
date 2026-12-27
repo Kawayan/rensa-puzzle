@@ -49,11 +49,29 @@ test("4個では消えず、5個目をつなぐと色が抜け始めて時間が
   assert.equal(game.timeLeft, before + 5 * 500);
 });
 
-test("回復は上限30秒まで", () => {
-  const { game } = gameFrom(["rrrr....", "....r..."]);
-  game.grab(idx(1, 4));
-  game.moveHeld(idx(0, 4));
-  assert.equal(game.timeLeft, TIME_LIMIT_MS);
+test("上限30秒までの実際の回復量を通知する", () => {
+  for (const missing of [0, 100]) {
+    const { game, of } = gameFrom(["rrrr....", "....r..."]);
+    game.update(missing);
+    game.grab(idx(1, 4));
+    game.moveHeld(idx(0, 4));
+    assert.equal(game.timeLeft, TIME_LIMIT_MS);
+    assert.equal(of("match")[0].recoveredMs, missing);
+  }
+});
+
+test("2組が同時にそろうと、回復の通知も上限を適用した合計と一致する", () => {
+  for (const missing of [3000, 7500]) {
+    const amounts = [];
+    const game = new Game(12, (e) => {
+      if (e.type === "match") amounts.push(e.recoveredMs);
+    });
+    game.timeLeft -= missing;
+    game.grab(36);
+    game.moveHeld(44);
+    assert.deepEqual(amounts, [2500, Math.min(2500, missing - 2500)]);
+    assert.equal(game.timeLeft, TIME_LIMIT_MS - missing + Math.min(5000, missing));
+  }
 });
 
 test("色が抜けきると消えて得点になり、予告の色が落ちてくる", () => {

@@ -232,8 +232,8 @@ export class Game {
 
       // 消えかけに継ぎ足した場合は、かたまり全体のタイマーを最初に戻す
       for (const p of panels) p.fadingSince = this.time;
-      const recoveredMs = fresh * RECOVER_MS_PER_PANEL;
-      this.timeLeft = Math.min(TIME_LIMIT_MS, this.timeLeft + recoveredMs);
+      const recoveredMs = Math.min(TIME_LIMIT_MS - this.timeLeft, fresh * RECOVER_MS_PER_PANEL);
+      this.timeLeft += recoveredMs;
       this.emit({ type: "match", cells, added: fresh, recoveredMs, chain: this.chain, refill });
     }
   }
