@@ -32,9 +32,13 @@ async function open(t, width = 390, height = 844) {
     };
   });
   await page.goto(base);
+  await attach(page);
+  return page;
+}
+
+async function attach(page) {
   await page.evaluate(async () => { window.app = await import("./dist/app.js"); });
   await page.waitForSelector("#bgmSelect option", { state: "attached" });
-  return page;
 }
 
 const screen = (page, name) => page.waitForSelector('body[data-screen="' + name + '"]');
@@ -62,7 +66,7 @@ const painted = (page) => page.evaluate(() => new Promise((resolve) => {
 // 終了待ちだけ短縮し、結果の計算・保存・画面遷移は実際の経路を通す。
 async function finish(page, score) {
   await page.evaluate((points) => {
-    window.app.game.score = points;
+    if (points !== undefined) window.app.game.score = points;
     window.app.game.timeLeft = 0;
   }, score);
   await screen(page, "result");
@@ -384,6 +388,42 @@ test("保存失敗を知らせ、タイトルと記録画面にも未保存の�
   assert.match(await page.textContent("#titleBest"), /20.*未保存/);
   await page.click("#recordsBtn");
   assert.deepEqual(await page.locator("#recordsRanking .points").allTextContents(), ["20", "10"]);
+});
+
+test("320×568で斜めにドラッグし、消去した5枚が通常の記録に残る", async (t) => {
+  const page = await open(t, 320, 568);
+  await page.evaluate(() => {
+    localStorage.setItem("puzzle-best10", "[3]");
+    localStorage.setItem("puzzle-se-volume", "0");
+    localStorage.setItem("puzzle-bgm", "");
+  });
+  await page.reload();
+  await attach(page);
+  await start(page, 17);
+  const [from, to] = await page.evaluate(() => {
+    window.outlines = 0;
+    const stroke = CanvasRenderingContext2D.prototype.strokeText;
+    CanvasRenderingContext2D.prototype.strokeText = function (text, ...args) {
+      if (text === "+5") window.outlines++;
+      return stroke.call(this, text, ...args);
+    };
+    const { view } = window.app;
+    return [view.cellOnScreen(0, 0), view.cellOnScreen(1, 2)];
+  });
+  const touch = await page.context().newCDPSession(page);
+  await touch.send("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [from] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [to] });
+  await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+  await page.waitForFunction(() => window.app.game.cleared === 5);
+  await painted(page);
+  assert.equal(await page.evaluate(() => window.outlines), 1);
+  await finish(page);
+  assert.equal(await page.textContent("#finalScore"), "5");
+  assert.equal(await page.textContent("#finalCleared"), "5");
+  assert.equal(await page.textContent("#finalChain"), "1");
+  await page.reload();
+  await page.tap("#recordsBtn");
+  assert.deepEqual(await page.locator("#recordsRanking .points").allTextContents(), ["5", "3"]);
 });
 
 test("小画面でベスト10が埋まっても入賞した行と練習ボタンが見える", async (t) => {

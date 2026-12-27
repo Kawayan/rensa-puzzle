@@ -18,7 +18,9 @@ interface Flash { x: number; y: number; w: number; h: number; r: number; age: nu
 interface Label {
   x: number; y: number; age: number; life: number;
   text: string; sub: string; subSize: number; size: number; color: string; big: boolean;
+  sprite?: LabelSprite;
 }
+interface LabelSprite { image: HTMLCanvasElement; width: number; height: number }
 
 const MAX_DROPS = 280;
 const POP_MS = 220;
@@ -162,13 +164,32 @@ export class Fx {
     c.scale(scale, scale);
     const hold = l.big ? 0.35 : 0.6; // 大きな文字は盤面を隠さないよう早めに薄める
     c.globalAlpha = k < hold ? 1 : (1 - k) / (1 - hold);
-    c.textAlign = "center";
-    c.textBaseline = "middle";
-    c.lineJoin = "round";
-    outlined(c, l.text, 0, 0, l.size, "#fff", l.color);
-    if (l.sub) outlined(c, l.sub, 0, l.size * 0.57 + l.subSize * 0.5, l.subSize, "#fff", INK);
+    const { image, width, height } = l.sprite ??= paintLabel(l);
+    c.drawImage(image, -width / 2, -l.size, width, height);
     c.restore();
   }
+}
+
+// 文字の形は表示中ずっと同じ。縁取りまで一度だけ描き、ラベルの寿命と共に破棄する。
+function paintLabel(l: Label): LabelSprite {
+  const image = document.createElement("canvas");
+  const c = image.getContext("2d")!;
+  const dpr = Math.min(window.devicePixelRatio || 1, 3);
+  c.font = `900 ${l.size}px ${FONT}`;
+  let width = c.measureText(l.text).width;
+  if (l.sub) {
+    c.font = `900 ${l.subSize}px ${FONT}`;
+    width = Math.max(width, c.measureText(l.sub).width);
+  }
+  image.width = Math.ceil((width + l.size * 0.65) * dpr);
+  image.height = Math.ceil((2 * l.size + l.subSize) * dpr);
+  c.setTransform(dpr, 0, 0, dpr, image.width / 2, l.size * dpr);
+  c.textAlign = "center";
+  c.textBaseline = "middle";
+  c.lineJoin = "round";
+  outlined(c, l.text, 0, 0, l.size, "#fff", l.color);
+  if (l.sub) outlined(c, l.sub, 0, l.size * 0.57 + l.subSize * 0.5, l.subSize, "#fff", INK);
+  return { image, width: image.width / dpr, height: image.height / dpr };
 }
 
 function outlined(c: Ctx, text: string, x: number, y: number, size: number, fill: string, stroke: string): void {

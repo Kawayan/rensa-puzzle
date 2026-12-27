@@ -94,14 +94,16 @@ export class Painter {
 
     // しゅわしゅわと昇る泡
     c.fillStyle = "rgba(255,255,255,.55)";
+    c.beginPath();
     for (let i = 0; i < 3; i++) {
       const phase = (time * 0.00055 * (1 + i * 0.35) + i * 0.37 + x * 0.013) % 1;
       const by = y + s * (0.95 - phase * 0.95);
       const bx = x + s * (0.26 + i * 0.24 + 0.04 * Math.sin(time * 0.006 + i * 2));
-      c.beginPath();
-      c.arc(bx, by, s * (0.028 + i * 0.008), 0, Math.PI * 2);
-      c.fill();
+      const radius = s * (0.028 + i * 0.008);
+      c.moveTo(bx + radius, by);
+      c.arc(bx, by, radius, 0, Math.PI * 2);
     }
+    c.fill();
     c.restore();
 
     // 水面のふち。角の丸みからはみ出さないよう、底に近いほど短くする
