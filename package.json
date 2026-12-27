@@ -1,13 +1,14 @@
 {
   "name": "color-panel-puzzle",
   "version": "1.0.0",
-  "description": "7x7 color panel puzzle game",
+  "description": "8x8 color panel puzzle game",
   "license": "MIT",
   "author": "Kawayan",
   "main": "app.js",
   "scripts": {
     "test": "npm run build && node --test test/*.test.mjs",
     "build": "node scripts/gen-bgm-list.mjs && tsc",
+    "stage:pages": "node scripts/stage-pages.mjs",
     "watch": "tsc -w",
     "start": "lite-server",
     "bgm-list": "node scripts/gen-bgm-list.mjs",
