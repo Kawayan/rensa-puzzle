@@ -78,6 +78,7 @@ export const recordsRankingEl = el<HTMLOListElement>("recordsRanking");
 export const recordsEmptyEl = el("recordsEmpty");
 export const howtoDialog = el<HTMLDialogElement>("howtoDialog");
 export const settingsDialog = el<HTMLDialogElement>("settingsDialog");
+export const settingsWarningEl = el("settingsWarning");
 export const bgmSelectEl = el<HTMLSelectElement>("bgmSelect");
 export const bgmVolumeEl = el<HTMLInputElement>("bgmVolume");
 export const bgmVolumeValueEl = el("bgmVolumeValue");

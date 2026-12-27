@@ -189,6 +189,35 @@ test("効果音はタップと矢印キーで試聴でき、音量0や一時停�
   assert.equal(await page.evaluate(() => localStorage.getItem("puzzle-se-theme")), "aqua");
 });
 
+test("保存できなかった設定をその場で反映し、復旧後はまとめて再保存する", async (t) => {
+  const page = await open(t, 320, 568);
+  await page.tap("#settingsBtn");
+  await page.evaluate(() => {
+    const write = Storage.prototype.setItem;
+    Storage.prototype.setItem = () => { throw new DOMException("容量不足", "QuotaExceededError"); };
+    window.restoreWrites = () => { Storage.prototype.setItem = write; };
+  });
+  await page.tap('input[name="seTheme"][value="wood"]');
+  await page.focus("#seVolume");
+  await page.keyboard.press("Home");
+  const warning = page.locator("#settingsWarning");
+  assert.ok(await warning.isVisible());
+  assert.match(await warning.textContent(), /このページを開いている間だけ有効/);
+  assert.equal(await page.textContent("#seHint"), "消音中");
+  await page.keyboard.press("Escape");
+  await page.tap("#settingsBtn");
+  assert.ok(await warning.isVisible());
+  assert.equal(await page.inputValue('input[name="seTheme"]:checked'), "wood");
+  await page.evaluate(() => window.restoreWrites());
+  await page.tap("#patterns");
+  assert.ok(await warning.isHidden());
+  await page.reload();
+  await page.tap("#settingsBtn");
+  assert.equal(await page.inputValue('input[name="seTheme"]:checked'), "wood");
+  assert.equal(await page.inputValue("#seVolume"), "0");
+  assert.equal(await page.isChecked("#patterns"), false);
+});
+
 test("4種類の試聴音はステレオで、連鎖と節目が重なっても音割れしない", async (t) => {
   const page = await open(t);
   const levels = await page.evaluate(async () => {

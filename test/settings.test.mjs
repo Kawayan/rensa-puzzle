@@ -60,9 +60,31 @@ test("保存できないときも開いているページでは効果音を変�
   storage.getItem = storage.setItem = () => { throw new Error("保存先にアクセスできません"); };
   const { settings, save } = await openPage();
   assert.equal(settings.seTheme, "aqua");
-  save("seVolume", 0);
-  save("seTheme", "wood");
+  assert.equal(save("seVolume", 0), false);
+  assert.equal(save("seTheme", "wood"), false);
   assert.equal(settings.seTheme, "wood");
   assert.equal(settings.seVolume, 0);
   assert.equal((await openPage()).settings.seTheme, "aqua");
+});
+
+test("一部だけ保存できても警告を残し、復旧時には最後に選んだ値を再保存する", async (t) => {
+  const storage = mockStorage(t);
+  const write = storage.setItem;
+  storage.setItem = (key, value) => {
+    if (key === "puzzle-se-theme") throw new Error("容量不足");
+    write(key, value);
+  };
+  const { settings, save } = await openPage();
+  assert.equal(save("seTheme", "wood"), false);
+  assert.equal(save("seTheme", "retro"), false);
+  assert.equal(save("patterns", false), false);
+  assert.equal(settings.seTheme, "retro");
+  assert.equal(storage.getItem("puzzle-patterns"), "off");
+  assert.equal(storage.getItem("puzzle-se-theme"), null);
+  storage.setItem = write;
+  assert.equal(save("seVolume", 0), true);
+  const restored = (await openPage()).settings;
+  assert.equal(restored.seTheme, "retro");
+  assert.equal(restored.seVolume, 0);
+  assert.equal(restored.patterns, false);
 });

@@ -749,6 +749,22 @@ body[data-screen="play"] .field[data-grabbing] {
 }
 
 /* ---- 設定 ---- */
+#settingsWarning {
+  position: sticky;
+  bottom: 0;
+  margin: 6px 0 0;
+  padding: 6px 10px;
+  border-radius: 10px;
+  background: #fff0ee;
+  color: var(--red-lo);
+  font-size: 0.82rem;
+  line-height: 1.5;
+}
+
+#settingsDialog:has(#settingsWarning:not([hidden])) {
+  scroll-padding-bottom: 76px;
+}
+
 .form {
   display: grid;
   grid-template-columns: auto 1fr;

@@ -54,9 +54,16 @@ export const settings: Settings = {
   calm: flag(KEYS.calm, matchMedia("(prefers-reduced-motion: reduce)").matches),
 };
 
-export function save<K extends keyof Settings>(key: K, value: Settings[K]): void {
+// 書き込めなかった項目ごとに最新の値だけを残し、次の設定変更で再試行する。
+const pending = new Map<string, string>();
+
+export function save<K extends keyof Settings>(key: K, value: Settings[K]): boolean {
   settings[key] = value;
-  writeItem(KEYS[key], typeof value === "boolean" ? (value ? "on" : "off") : String(value));
+  pending.set(KEYS[key], typeof value === "boolean" ? (value ? "on" : "off") : String(value));
+  for (const [item, raw] of pending) {
+    if (writeItem(item, raw)) pending.delete(item);
+  }
+  return pending.size === 0;
 }
 
 export const canVibrate = typeof navigator.vibrate === "function" && matchMedia("(pointer: coarse)").matches;

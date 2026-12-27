@@ -9,7 +9,7 @@ import {
   logoEl, notesRankingEl, notesRulesEl, patternsEl, pauseBtn, pauseDialog, pauseSettingsBtn, quitBtn, readyEl, recordsBtn,
   practiceBtn, recordsDialog, recordsEmptyEl, recordsRankingEl, recordsTitleEl, resultDialog, resultRankingEl,
   resultTitleEl, resumeBtn, retryBtn, saveWarningEl, scoreLabelEl, seVolumeEl, seVolumeValueEl, settingsBtn, settingsDialog, startBtn,
-  seHintEl, seThemes, titleBestEl, titleBtn, titleRankingEl, versionEl, vibrateEl, vibrateLabelEl,
+  seHintEl, seThemes, settingsWarningEl, titleBestEl, titleBtn, titleRankingEl, versionEl, vibrateEl, vibrateLabelEl,
 } from "./dom.js";
 import { applyBgmVolume, loadTracks, pauseBgm, playBgm, resumeBgm, stopBgm, trackLabel } from "./bgm.js";
 import { Bot } from "./bot.js";
@@ -21,7 +21,7 @@ import { Hud, formatNumber, formatTime } from "./hud.js";
 import { Input } from "./input.js";
 import { Logo } from "./logo.js";
 import { randomSeed } from "./rng.js";
-import { VOLUME_STEPS, canVibrate, isSeTheme, save, settings, vibrate } from "./settings.js";
+import { VOLUME_STEPS, canVibrate, isSeTheme, save as saveSetting, settings, vibrate } from "./settings.js";
 import type { Settings } from "./settings.js";
 import {
   applySeVolume, playCount, playDrop, playGameOver, playGrab, playHeartbeat, playLand, playMatch,
@@ -480,6 +480,10 @@ document.addEventListener("visibilitychange", () => {
 });
 
 // ---- 設定 ----
+function save<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  settingsWarningEl.hidden = saveSetting(key, value);
+}
+
 type FlagKey = { [K in keyof Settings]: Settings[K] extends boolean ? K : never }[keyof Settings];
 function bindSwitch(el: HTMLInputElement, key: FlagKey, apply: () => void): void {
   el.checked = settings[key];
