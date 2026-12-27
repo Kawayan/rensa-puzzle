@@ -19,6 +19,8 @@ import { VOLUME_STEPS, settings } from "./settings.js";
 let ctx: AudioContext | null = null;
 let bus: GainNode | null = null;
 let gameOverBuffer: AudioBuffer | null = null;
+let loadingGameOver = false;
+const resultSounds = new Set<AudioScheduledSourceNode>();
 
 export function audioContext(): AudioContext {
   if (!ctx) {
@@ -38,14 +40,21 @@ export function audioContext(): AudioContext {
 
 // ユーザー操作の中で呼び、以後の音を遅れなく鳴らせるようにする
 export function unlockAudio(): void {
-  const first = ctx === null;
   const c = audioContext();
-  if (!first) return;
-  void fetch("sounds/gameover.mp3")
-    .then((r) => r.arrayBuffer())
-    .then((b) => c.decodeAudioData(b))
-    .then((b) => { gameOverBuffer = b; })
-    .catch(() => { /* 読めなければ合成音だけで済ませる */ });
+  // タイトルで操作音を鳴らすと、ゲーム開始前に AudioContext が作られている。
+  if (!gameOverBuffer && !loadingGameOver) void loadGameOver(c);
+}
+
+async function loadGameOver(c: AudioContext): Promise<void> {
+  loadingGameOver = true;
+  try {
+    const res = await fetch("sounds/gameover.mp3");
+    if (res.ok) gameOverBuffer = await c.decodeAudioData(await res.arrayBuffer());
+  } catch {
+    // 今回は合成音を使い、次にゲームを始めた時に再試行する。
+  } finally {
+    loadingGameOver = false;
+  }
 }
 
 export function applySeVolume(): void {
@@ -60,9 +69,10 @@ interface Tone {
   gain: number;
   attack?: number;
   type?: OscillatorType;
+  result?: boolean;
 }
 
-function tone({ hz, to, at = 0, dur, gain, attack = 0.004, type = "sine" }: Tone): void {
+function tone({ hz, to, at = 0, dur, gain, attack = 0.004, type = "sine", result }: Tone): void {
   if (settings.seVolume === 0) return;
   const c = audioContext();
   const t = c.currentTime + at;
@@ -77,6 +87,7 @@ function tone({ hz, to, at = 0, dur, gain, attack = 0.004, type = "sine" }: Tone
   osc.connect(g).connect(bus!);
   osc.start(t);
   osc.stop(t + dur + 0.02);
+  if (result) trackResultSound(osc);
 }
 
 // ---- 操作 ----
@@ -172,6 +183,17 @@ export function playStart(): void {
   tone({ hz: 784, at: 0.08, dur: 0.3, gain: 0.15, type: "triangle" });
 }
 
+// 結果画面を離れる時、まだ鳴り始めていない自己ベスト更新音も止める。
+function trackResultSound(src: AudioScheduledSourceNode): void {
+  resultSounds.add(src);
+  src.onended = () => { resultSounds.delete(src); };
+}
+
+export function stopResultSounds(): void {
+  for (const src of resultSounds) src.stop();
+  resultSounds.clear();
+}
+
 export function playGameOver(): void {
   if (settings.seVolume === 0) return;
   const c = audioContext();
@@ -180,12 +202,14 @@ export function playGameOver(): void {
     src.buffer = gameOverBuffer;
     src.connect(bus!);
     src.start();
+    trackResultSound(src);
   } else {
-    [392, 330, 262].forEach((hz, i) => tone({ hz, at: i * 0.18, dur: 0.4, gain: 0.16, type: "triangle" }));
+    [392, 330, 262].forEach((hz, i) =>
+      tone({ hz, at: i * 0.18, dur: 0.4, gain: 0.16, type: "triangle", result: true }));
   }
 }
 
 export function playRecord(): void {
   [659, 784, 1047, 784, 1047, 1319].forEach((hz, i) =>
-    tone({ hz, at: i * 0.09, dur: 0.3, gain: 0.12, type: "triangle" }));
+    tone({ hz, at: i * 0.09, dur: 0.3, gain: 0.12, type: "triangle", result: true }));
 }

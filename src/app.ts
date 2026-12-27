@@ -24,7 +24,7 @@ import { VOLUME_STEPS, canVibrate, save, settings, vibrate } from "./settings.js
 import type { Settings } from "./settings.js";
 import {
   applySeVolume, playCount, playDrop, playGameOver, playGrab, playHeartbeat, playLand, playMatch,
-  playMilestone, playRecord, playStart, playSwap, playUi, playVanish, unlockAudio,
+  playMilestone, playRecord, playStart, playSwap, playUi, playVanish, stopResultSounds, unlockAudio,
 } from "./sound.js";
 import { hasUnsavedScores, loadBest10, saveBest10 } from "./storage.js";
 import type { ScoreEntry } from "./storage.js";
@@ -118,6 +118,7 @@ function showTitle(): void {
 }
 
 function startGame(): void {
+  stopResultSounds();
   unlockAudio();
   closeDialogs();
   bot = null;
@@ -260,7 +261,7 @@ function frame(): void {
           countDown();
         } else {
           readyEl.textContent = "";
-          resumeBgm();
+          playBgm(settings.bgm ?? "");
           setScreen("play");
         }
       }
@@ -330,7 +331,13 @@ function closeDialogs(): void {
 function openSettings(): void {
   playUi();
   settingsDialog.showModal();
+  settingsDialog.scrollTop = 0;
 }
+
+settingsDialog.addEventListener("close", () => {
+  // ボタン・外側タップ・Escのどれで閉じても、試聴は一時停止のまま残さない。
+  if (screen === "pause" || screen === "resume") pauseBgm();
+});
 
 startBtn.addEventListener("click", startGame);
 againBtn.addEventListener("click", startGame);
@@ -339,6 +346,7 @@ pauseBtn.addEventListener("click", pause);
 settingsBtn.addEventListener("click", openSettings);
 pauseSettingsBtn.addEventListener("click", openSettings);
 function backToTitle(): void {
+  stopResultSounds();
   playUi();
   stopBgm();
   closeDialogs();
@@ -380,6 +388,7 @@ recordsBtn.addEventListener("click", () => {
   renderRanking(recordsRankingEl, entries, -1);
   recordsEmptyEl.hidden = entries.length > 0;
   recordsDialog.showModal();
+  recordsDialog.scrollTop = 0;
 });
 
 for (const dialog of [recordsDialog, howtoDialog, settingsDialog]) {
@@ -433,7 +442,9 @@ document.addEventListener("visibilitychange", () => {
   if (document.hidden) {
     if (screen === "play" || screen === "resume") pause();
     else pauseBgm();
-  } else if (screen !== "pause") {
+  } else if (screen === "intro" || screen === "play") {
+    playBgm(settings.bgm ?? "");
+  } else if (screen === "title") {
     resumeBgm();
   }
 });
@@ -489,9 +500,14 @@ seVolumeEl.addEventListener("change", () => playMatch(0)); // 音量の確認用
 void loadTracks().then((files) => {
   bgmSelectEl.append(new Option("なし", ""), ...files.map((f) => new Option(trackLabel(f), f)));
   // 初めて遊ぶ人には最初の曲を流す。消えた曲を選んでいた場合は「なし」に戻す
+  const previous = settings.bgm;
   settings.bgm ??= files[0] ?? "";
   if (!files.includes(settings.bgm)) settings.bgm = "";
   bgmSelectEl.value = settings.bgm;
+  // 初回の選曲より先にスタートした場合も、再生中の曲と設定を合わせる。
+  if (previous !== settings.bgm && !document.hidden && (screen === "intro" || screen === "play")) {
+    playBgm(settings.bgm);
+  }
 });
 bgmSelectEl.addEventListener("change", () => {
   save("bgm", bgmSelectEl.value);

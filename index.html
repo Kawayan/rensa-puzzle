@@ -132,10 +132,10 @@
   </dialog>
 
   <dialog class="sheet" id="recordsDialog" aria-labelledby="recordsTitle">
-    <h2 id="recordsTitle">ベスト10</h2>
+    <h2 id="recordsTitle" tabindex="-1" autofocus>ベスト10</h2>
     <ol class="ranking" id="recordsRanking"></ol>
     <p class="empty" id="recordsEmpty">まだ記録がありません。1回遊ぶとここに残ります。</p>
-    <div class="row"><button type="button" class="btn" data-close autofocus>閉じる</button></div>
+    <div class="row"><button type="button" class="btn" data-close>閉じる</button></div>
   </dialog>
 
   <dialog class="sheet" id="howtoDialog" aria-labelledby="howtoTitle">
@@ -165,7 +165,7 @@
     <h2 id="settingsTitle">設定</h2>
     <div class="form">
       <label for="bgmSelect">BGM</label>
-      <select id="bgmSelect"></select>
+      <select id="bgmSelect" autofocus></select>
 
       <label for="bgmVolume">BGMの音量</label>
       <span class="slider"><input type="range" id="bgmVolume" min="0" max="10" step="1" /><output id="bgmVolumeValue" for="bgmVolume"></output></span>
@@ -182,7 +182,7 @@
       <label for="vibrate" id="vibrateLabel">振動</label>
       <input type="checkbox" role="switch" id="vibrate" />
     </div>
-    <div class="row"><button type="button" class="btn" data-close autofocus>閉じる</button></div>
+    <div class="row"><button type="button" class="btn" data-close>閉じる</button></div>
     <p class="version" id="version"></p>
   </dialog>
 
