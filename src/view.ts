@@ -88,6 +88,7 @@ export class BoardView {
   private nextShown: { color: Color; at: number }[] = [];
 
   private readonly ctx: CanvasRenderingContext2D;
+  private drawable = false;
   private layout!: Layout;
   private painter!: Painter;
   private backdrop!: HTMLCanvasElement;
@@ -104,13 +105,14 @@ export class BoardView {
   // ---- 寸法 ----
   resize(): void {
     this.rect = null;
+    this.drawable = false;
     const w = this.field.clientWidth;
     const h = this.field.clientHeight;
-    if (w === 0 || h === 0) return;
     const dpr = Math.min(window.devicePixelRatio || 1, 3);
     const snap = (v: number): number => Math.round(v * dpr) / dpr;
     // ぼやけないよう、マスの大きさを実画素の整数倍にそろえる
     const cell = Math.floor(Math.min(w / UNIT_W, h / UNIT_H) * dpr) / dpr;
+    if (cell === 0) return; // 非表示や回転中は、ResizeObserver で寸法が確定するまで待つ
     const gap = Math.max(1 / dpr, snap(cell * GAP));
     const pad = snap(cell * PAD);
     const nextH = snap(cell * NEXT_H);
@@ -137,16 +139,19 @@ export class BoardView {
     this.canvas.height = Math.round((h + bleed * 2) * dpr);
     this.painter = new Painter(cell, dpr, this.marks);
     this.backdrop = this.paintBackdrop();
+    this.drawable = true;
   }
 
   setMarks(on: boolean): void {
     if (on === this.marks) return;
     this.marks = on;
+    if (!this.drawable) return;
     this.painter = new Painter(this.layout.cell, this.layout.dpr, on);
   }
 
   // 画面上の座標 → マス単位の位置。盤面はドラッグ中に動かないので矩形は使い回す
   toPoint(clientX: number, clientY: number): DragPoint {
+    if (!this.drawable) return { u: -1, v: -1 };
     const r = (this.rect ??= this.field.getBoundingClientRect());
     const { x0, y0, pitch, gap } = this.layout;
     return {
@@ -196,7 +201,6 @@ export class BoardView {
   }
 
   onEvent(e: GameEvent): void {
-    const { cell } = this.layout;
     switch (e.type) {
       case "match":
         e.cells.forEach((i, order) => {
@@ -206,6 +210,8 @@ export class BoardView {
         break;
 
       case "vanish": {
+        if (!this.drawable) break;
+        const { cell } = this.layout;
         const total = e.groups.reduce((n, g) => n + g.cells.length, 0);
         const amount = this.calm ? 0 : total > 20 ? 4 : total > 10 ? 6 : 9;
         const tier = clearTier(e.chain);
@@ -302,7 +308,7 @@ export class BoardView {
     game.nextColors.forEach((color, col) => {
       if (this.nextShown[col]!.color !== color) this.nextShown[col] = { color, at: this.clock };
     });
-    this.fx.update(dt, this.layout.cell);
+    if (this.drawable) this.fx.update(dt, this.layout.cell);
   }
 
   private updateTile(t: Tile, p: Panel, i: number, dt: number, follow: number): void {
@@ -355,7 +361,7 @@ export class BoardView {
   // ---- 描画 ----
   draw(): void {
     const { game, ctx: c, layout: l } = this;
-    if (!game) return;
+    if (!game || !this.drawable) return;
     c.setTransform(l.dpr, 0, 0, l.dpr, 0, 0);
     c.clearRect(0, 0, this.canvas.width / l.dpr, this.canvas.height / l.dpr);
     const age = this.clock - this.kickAt;
@@ -595,6 +601,7 @@ export class BoardView {
 
   // 使う画像を先に作っておき、遊び始めの引っかかりを防ぐ
   warmUp(): void {
+    if (!this.drawable) return;
     for (const color of COLORS) {
       this.painter.full(color);
       this.painter.empty(color);

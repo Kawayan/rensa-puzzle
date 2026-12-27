@@ -847,7 +847,7 @@ input[type="checkbox"]:checked::before {
 }
 
 /* ---- 横画面: 盤面の両脇に情報を置く ---- */
-@media (min-aspect-ratio: 11/10) {
+@media (min-aspect-ratio: 11/10) and (min-width: 600px) {
   :root {
     --side: clamp(150px, (100vw - 100dvh) / 2, 290px);
     --field-w: min(
@@ -1026,7 +1026,7 @@ input[type="checkbox"]:checked::before {
 }
 
 /* 背の低い横画面(スマホの横持ち) */
-@media (min-aspect-ratio: 11/10) and (max-height: 520px) {
+@media (min-aspect-ratio: 11/10) and (min-width: 600px) and (max-height: 520px) {
   .intro, .notes { padding-top: 0; }
   .intro { align-self: center; }
   .notes { max-height: calc(100dvh - 24px); overflow: hidden; }
@@ -1055,6 +1055,74 @@ input[type="checkbox"]:checked::before {
   .chain { margin-top: 10px; }
 }
 
+/* 小さな横画面や背の低い小窓。左右の列を左の1列にまとめ、記録はボタンから開く */
+@media (width < 600px) and ((min-aspect-ratio: 11/10) or (max-height: 460px)) {
+  :root {
+    --side: clamp(108px, 30vw, 168px);
+    --field-w: min(
+      (100dvh - 48px - var(--safe-t) - var(--safe-b)) * var(--field-ratio),
+      100vw - var(--side) - 24px - var(--safe-l) - var(--safe-r)
+    );
+  }
+
+  .stage {
+    width: auto;
+    padding-inline: calc(8px + var(--safe-l)) calc(8px + var(--safe-r));
+    column-gap: 8px;
+    grid-template-columns: var(--side) var(--field-w);
+    grid-template-rows: 32px auto auto auto auto;
+    grid-template-areas:
+      "score time"
+      "score field"
+      "chain field"
+      "meta  field"
+      "pause field";
+  }
+
+  .intro {
+    display: block;
+    grid-area: 1 / 1 / -1 / 2;
+    align-self: center;
+  }
+
+  #logo { width: 100%; }
+  .title p { margin-top: 6px; font-size: 0.75rem; line-height: 1.35; }
+  .menu { margin-top: 12px; gap: 6px; }
+  .menu .btn { padding-inline: 4px; font-size: 0.88rem; }
+  .menu .btn-main { min-height: 48px; font-size: 1rem; }
+  .menu-sub { grid-auto-flow: row; grid-template-columns: 1fr 1fr; gap: 6px; }
+  #howtoBtn { grid-column: 1 / -1; }
+
+  .score, .chain, .pause { place-self: center; text-align: center; }
+  .score-value { font-size: clamp(1.25rem, 5.5vw, 1.75rem); }
+  .chain { margin: 0; }
+  .chain-count { transform-origin: center; }
+  .chain-count b { font-size: 1.6rem; }
+  .meta { flex-direction: column; gap: 2px; font-size: 0.75rem; }
+  .meta div { justify-content: space-between; }
+  .meta dd { font-size: 0.9rem; }
+}
+
+/* 幅が狭い場合は結果も1列にして、記録の一覧だけをスクロールできるようにする */
+@media (width < 600px) and (max-height: 620px) {
+  .sheet { padding: 12px 14px 26px; }
+  .sheet h2 { margin-bottom: 6px; font-size: 1.12rem; }
+  .stack { gap: 6px; }
+  .stack .btn, .row .btn { min-height: 42px; }
+  .row { margin-top: 8px; }
+  #resultDialog .result-score { font-size: 2rem; }
+  #resultDialog .result-stats { margin: 6px 0; padding: 3px; }
+  #resultDialog .ranking { max-height: max(44px, 100dvh - 300px); overflow-y: auto; }
+}
+
+@media (max-width: 390px) {
+  .sheet { padding-inline: 14px; }
+  .form { column-gap: 8px; }
+  .form select { min-width: 128px; }
+  .slider { gap: 6px; }
+  input[type="range"] { width: 30vw; }
+}
+
 /* 背の低い縦画面 */
 @media (max-aspect-ratio: 11/10) and (max-height: 620px) {
   :root { --head: 92px; --foot: 104px; }
@@ -1066,6 +1134,15 @@ input[type="checkbox"]:checked::before {
   .result-score { font-size: 2.6rem; }
   .result-stats { margin: 8px 0; padding: 6px 2px; }
   .ranking { font-size: 0.85rem; }
+}
+
+/* 盤面を高さに合わせて縮めても、見出しやボタンには横幅を使う */
+@media (aspect-ratio < 11/10) and (460px < height <= 620px) {
+  .stage { width: min(100vw, max(340px, var(--field-w) + 16px)); }
+  .field { justify-self: center; }
+  .score-value, .chain-count b { font-size: 1.7rem; }
+  .meta { gap: 10px; }
+  .meta div { gap: 4px; }
 }
 
 @media (prefers-reduced-motion: reduce) {
