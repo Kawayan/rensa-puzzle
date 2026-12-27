@@ -81,7 +81,7 @@ npm run test:browser
 
 インストール済みの Chromium を使う場合は、初回のダウンロードを省き、環境変数 `CHROMIUM_PATH` に実行ファイルのパスを指定します。ブラウザテストは配布用フォルダを `/rensa-puzzle/` 配下に見立てて実行します。変更後はビルドと配布用フォルダの作成からやり直してください。
 
-[3か月の改善計画](docs/roadmap-2027-q1.md) / [実機確認と7日間の試遊シート](docs/playtest.md)
+[6か月の改善計画（2027年1〜6月）](docs/roadmap-2027-h1.md) / [実機確認と7日間の試遊シート](docs/playtest.md) / [当初の3か月計画](docs/roadmap-2027-q1.md)
 
 ## 技術スタック
 
